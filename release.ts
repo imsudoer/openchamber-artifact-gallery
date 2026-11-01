@@ -317,6 +317,7 @@ export async function assertAutomationContract(cwd = process.cwd()): Promise<voi
 
   check(/branches:\s*\[main, develop\]/.test(checks), 'checks must run on main and develop');
   check(/srcExclude:\s*\[[^\]]*'specs\/\*\*'/.test(site), 'internal specs must be excluded from the public site');
+  check(/srcExclude:\s*\[[^\]]*'adr\/\*\*'/.test(site), 'internal ADRs must be excluded from the public site');
   check(/release\/v/.test(contributing), 'CONTRIBUTING must document release branches');
   check(/hotfix\//.test(contributing), 'CONTRIBUTING must document hotfix branches');
   check(/bun run release:dry-run/.test(contributing), 'CONTRIBUTING must document the dry-run command');

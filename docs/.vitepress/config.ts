@@ -15,7 +15,7 @@ export default defineConfig({
   description: 'Find, preview and reuse the artifacts your OpenChamber conversations made.',
   base: '/openchamber-artifact-gallery/',
   cleanUrls: false,
-  srcExclude: ['research/**', 'specs/**'],
+  srcExclude: ['research/**', 'specs/**', 'adr/**'],
   lastUpdated: true,
   head: [
     ['meta', { name: 'theme-color', content: '#171717' }],
