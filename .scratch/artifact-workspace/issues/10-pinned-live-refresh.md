@@ -100,3 +100,23 @@ appartenant au parent est préservé ; l'intervalle périodique est fixe (60 s) 
 la re-résolution par titre lit la première page de 24 lignes (commentaire
 `shortcut:`) ; pas de vérification visuelle sur l'hôte réel, ni Safari, Firefox
 ou mobile.
+
+**Intégration avec le billet 09 (2026-11-01) :** fusion du tip d'intégration
+`11ba05c` dans la branche du billet. Les deux fonctionnalités restent
+indépendantes : les annotations sont indexées par `artifactId`, les épingles par
+`pinId`, et aucun des deux stocks n'est lu ni écrit par l'autre. Le
+rafraîchissement épinglé passe par le chemin d'affichage existant, donc la
+repeinture des marques du billet 09 s'exécute à chaque chargement de cadre ; un
+éditeur d'annotation ouvert suspend le rafraîchissement périodique (la tentative
+saute et se réarme, donc il reprend à la fermeture) et refuse un rafraîchissement
+explicite sans perdre le brouillon. Une page re-résolue charge ses propres
+annotations et reste reconnue comme la ressource épinglée. Vérifié par
+`bun test src/` (56 tests, 334 assertions), `bun run build`, `bun run docs:build`,
+la suite navigateur complète (billets 09 et 10 plus un bloc combiné : une
+repeinture de marque après rafraîchissement épinglé, une ancre disparue toujours
+stockée et signalée, la pause puis la reprise du rafraîchissement périodique
+pendant l'édition, le maintien des annotations après désépinglage/réépinglage et
+l'absence d'envoi), `test/benchmark.ts` et `test/site.ts` (23 pages,
+390/1440 px). Limite connue : deux épingles dont les titres se résolvent vers le
+même rendu restent distinctes dans la bande, mais le visualiseur n'en désépingle
+qu'une à la fois.

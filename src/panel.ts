@@ -127,9 +127,11 @@ async function openSession(item: Item) {
   catch (error) { report(error); }
 }
 const pinnedPin = (artifactId: string) => pins.find(pin => pin.artifactId === artifactId);
+/** The pin whose resource currently resolves to this row: its own artifact, or the pinned page title. */
+const pinForViewer = (item: Item) => pins.find(pin => resolvePin(pin, [item])?.id === item.id);
 /** A pin keeps its random local identity across refreshes and reopenings (ADR 0002). */
 async function togglePin(item: Item, control: HTMLButtonElement) {
-  const existing = pinnedPin(item.id);
+  const existing = pinForViewer(item);
   try {
     if (existing) { await removePin(host.storage, existing.pinId); pins = pins.filter(pin => pin.pinId !== existing.pinId); }
     else {
@@ -154,7 +156,7 @@ function reportPin(error: unknown) {
   else report(error);
 }
 function pinToggle(item: Item) {
-  const pinned = Boolean(pinnedPin(item.id));
+  const pinned = Boolean(pinForViewer(item));
   const control = iconButton('pin', t(pinned ? 'Désépingler {title}' : 'Épingler {title}', { title: item.title }), () => void togglePin(item, control), 'icon-button pin-toggle');
   control.setAttribute('aria-pressed', String(pinned));
   control.dataset.focus = 'pin:' + item.id;
@@ -528,8 +530,9 @@ async function resolvePinnedRow(pin: Pin): Promise<Item | null> {
 }
 function schedulePinRefresh() {
   clearTimeout(viewerRefreshTimer);
-  if (!dialog.open || !dialog.classList.contains('viewer-dialog') || !viewerSelected || !pinnedPin(viewerSelected.id)) return;
-  if (!periodicRefreshAllowed({ periodic: pinRefresh.periodic, hidden: document.visibilityState !== 'visible', editing: Boolean(dialog.querySelector('[data-annotation-editor="true"]')) })) return;
+  if (!dialog.open || !dialog.classList.contains('viewer-dialog') || !viewerSelected || !pinForViewer(viewerSelected)) return;
+  // The tick re-arms even while an editor is open: each attempt skips, so refresh resumes when it closes.
+  if (!periodicRefreshAllowed({ periodic: pinRefresh.periodic, hidden: document.visibilityState !== 'visible', editing: false })) return;
   viewerRefreshTimer = setTimeout(() => void refreshViewer(true), PIN_REFRESH_MS);
 }
 /**
@@ -539,10 +542,12 @@ function schedulePinRefresh() {
 async function refreshViewer(periodic: boolean) {
   const item = viewerSelected;
   if (!item || !dialog.open) return;
-  const pin = pinnedPin(item.id);
+  const pin = pinForViewer(item);
   if (!pin) return;
   if (dialog.querySelector('[data-annotation-editor="true"]')) {
     if (!periodic) viewerRefreshStatus.textContent = t('Rafraîchissement suspendu : une annotation est en cours d’édition.');
+    // A skipped periodic tick re-arms, so refresh resumes once the editor closes.
+    else schedulePinRefresh();
     return;
   }
   if (viewerRefreshing) return;
@@ -556,7 +561,13 @@ async function refreshViewer(periodic: boolean) {
     const loaded = frameLoaded(viewerPreview), scroll = activePreview ? await scrollPosition(activePreview) : null;
     await display(viewerPreview, target, true);
     if (version !== modalVersion) return;
-    if (target !== item) { viewerSelected = target; updateViewerChrome(target); }
+    if (target !== item) {
+      // A re-resolved page is another artifact: its own annotations replace the previous list.
+      viewerSelected = target; updateViewerChrome(target);
+      await loadAnnotations(target);
+      if (version !== modalVersion) return;
+      if (frameReady) void paintAnnotations();
+    }
     if (scroll && activePreview) { await loaded; if (version === modalVersion && activePreview) await restoreScroll(activePreview, scroll); }
     viewerLastRefresh = Date.now();
     viewerRefreshStatus.textContent = t('Dernier rafraîchissement · {time}', { time: new Date(viewerLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) });
@@ -766,7 +777,7 @@ function updateViewerChrome(item: Item) {
   viewerActions.append(pinToggle(item));
   artifactMenu(viewerActions, item, 'viewer', viewerActionStatus, viewerActionError);
   for (const node of viewerList.querySelectorAll<HTMLElement>('[data-id]')) node.setAttribute('aria-pressed', String(node.dataset.id === item.id));
-  const pinned = Boolean(pinnedPin(item.id));
+  const pinned = Boolean(pinForViewer(item));
   viewerRefreshButton.hidden = !pinned; viewerRefreshButton.disabled = !pinned;
   viewerRefreshStatus.textContent = pinned && viewerLastRefresh ? t('Dernier rafraîchissement · {time}', { time: refreshTime() }) : '';
   viewerStatus.textContent = t('{count} ressources', { count: viewerTotal });

@@ -1126,6 +1126,97 @@ try {
     assert(await pins.evaluate(() => Boolean((window as any).storage['annotation:keep'])));
     assert.deepEqual(pinErrors, []);
   } finally { await pins.close(); }
+  // Combined contract: pinned refresh and anchored annotations on the same viewer.
+  const both = await browser.newPage({ viewport: { width: 1180, height: 800 } });
+  const bothErrors: string[] = [];
+  try {
+    both.on('pageerror', (error: Error) => bothErrors.push(error.message));
+    await both.addInitScript(() => { (window as any).viewerMode = true; });
+    await both.clock.install();
+    await both.goto(server.url.href);
+    const bothGuest = both.frameLocator('#guest');
+    await bothGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    const bothFrame = both.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await bothFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 5);
+    const bothDialog = bothGuest.locator('.viewer-dialog');
+    const bothPanel = bothDialog.locator('.viewer-annotations');
+    const bothEditor = bothPanel.locator('[data-annotation-editor="true"]');
+    const bothInner = bothGuest.frameLocator('.page-frame');
+    const marks = () => bothInner.locator('html').evaluate(() => (window as any).CSS?.highlights?.get('oc-chat-quote')?.size ?? 0);
+    const previewCalls = () => both.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'service-request' && p.payload.path.startsWith('/preview?')).length);
+    const annotationKeys = () => both.evaluate(() => Object.keys((window as any).storage).filter(key => key.startsWith('annotation:')));
+    const pinRecords = () => both.evaluate(() => Object.keys((window as any).storage).filter(key => key.startsWith('pin:')).map(key => (window as any).storage[key]));
+
+    await bothGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
+    await bothGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+    await bothDialog.waitFor();
+    await bothInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
+    await bothPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).waitFor();
+
+    // A real selection becomes an anchored annotation with one painted mark.
+    await bothInner.locator('.oc-box p').selectText();
+    await bothPanel.getByRole('button', { name: 'Annoter la sélection', exact: true }).click();
+    await bothEditor.waitFor();
+    await bothEditor.locator('textarea').fill('Suivre ce point après rafraîchissement.');
+    await bothEditor.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await bothEditor.waitFor({ state: 'detached' });
+    assert.equal(await bothPanel.locator('.annotation-item').count(), 1);
+    assert.equal(await marks(), 1);
+
+    // Pin the displayed artifact from the same viewer.
+    await bothDialog.locator('.viewer-actions .pin-toggle').click();
+    await bothFrame.waitForFunction(() => !document.querySelector('.viewer-refresh')!.hasAttribute('hidden'));
+    assert.equal((await pinRecords()).length, 1);
+
+    // A pin refresh goes through the display path: the new frame load repaints the existing mark.
+    await both.evaluate(() => { (window as any).sourceVersion = 2; });
+    await bothDialog.getByRole('button', { name: 'Rafraîchir la source', exact: true }).click();
+    await bothInner.locator('#version').filter({ hasText: 'v2' }).waitFor();
+    await bothFrame.waitForFunction(() => document.querySelectorAll('.annotation-item').length === 1);
+    assert.equal(await marks(), 1);
+    assert.equal(await bothPanel.locator('.annotation-unresolved').count(), 0);
+    assert.equal((await annotationKeys()).length, 1);
+
+    // A version without the quoted text keeps the annotation stored and labels the anchor.
+    await both.evaluate(() => { (window as any).sourceVersion = 3; });
+    await bothDialog.getByRole('button', { name: 'Rafraîchir la source', exact: true }).click();
+    await bothInner.locator('#version').filter({ hasText: 'v3' }).waitFor();
+    await bothPanel.getByText('Ancre introuvable dans cette version.', { exact: true }).waitFor();
+    assert.equal(await marks(), 0);
+    assert.equal((await annotationKeys()).length, 1);
+
+    // An open annotation editor pauses periodic refresh, and closing it resumes.
+    await bothPanel.getByRole('button', { name: 'Modifier', exact: true }).click();
+    await bothEditor.waitFor();
+    await both.evaluate(() => { (window as any).sourceVersion = 4; });
+    const beforeEditor = await previewCalls();
+    await both.clock.fastForward(60_000);
+    assert.equal(await previewCalls(), beforeEditor);
+    assert.equal(await bothInner.locator('#version').innerText(), 'v3');
+    await bothEditor.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await bothEditor.waitFor({ state: 'detached' });
+    await both.clock.fastForward(60_000);
+    await bothInner.locator('#version').filter({ hasText: 'v4' }).waitFor();
+    assert.equal(await marks(), 0);
+
+    // Unpin and re-pin keep the annotations readable in both the pinned and the unpinned view.
+    await bothDialog.locator('.viewer-actions .pin-toggle').click();
+    await bothFrame.waitForFunction(() => document.querySelector('.viewer-refresh')!.hasAttribute('hidden'));
+    assert.equal((await pinRecords()).length, 0);
+    assert.equal((await annotationKeys()).length, 1);
+    assert.equal(await bothPanel.locator('.annotation-item').count(), 1);
+    await bothDialog.locator('.viewer-actions .pin-toggle').click();
+    await bothFrame.waitForFunction(() => !document.querySelector('.viewer-refresh')!.hasAttribute('hidden'));
+    const [repinned] = await pinRecords();
+    assert.equal(repinned.artifactId, 'a'.repeat(64));
+    assert.equal(await bothPanel.locator('.annotation-item').count(), 1);
+    assert.equal(await bothPanel.getByText('Ancre introuvable dans cette version.', { exact: true }).count(), 1);
+
+    // No pin or annotation action sent model content.
+    const bothCalls = await both.evaluate(() => (window as any).calls);
+    for (const forbidden of ['prompt', 'send', 'compose', 'attach']) assert.equal(bothCalls.includes(forbidden), false);
+    assert.deepEqual(bothErrors, []);
+  } finally { await both.close(); }
 
   // A failed preference write is retried once and reported instead of silently lost.
   const faultPage = await browser.newPage();
@@ -1144,7 +1235,7 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, anchored annotation create/edit/delete, painted marks, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved scroll and zoom, unavailable pinned source, and no send.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, anchored annotation create/edit/delete, painted marks, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved scroll and zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);
