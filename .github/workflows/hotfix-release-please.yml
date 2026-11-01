@@ -6,6 +6,9 @@ on:
 permissions:
   contents: write
   pull-requests: write
+concurrency:
+  group: hotfix-release-please
+  cancel-in-progress: false
 jobs:
   release-please:
     if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'hotfix/')
