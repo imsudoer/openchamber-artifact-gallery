@@ -214,6 +214,36 @@ test('scoped index separates managed Chats from unknown sources and replaces pag
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('latest index resolves one row per file path and exact page title within the chosen scope', () => {
+  const library = new Library(async () => async () => ({}));
+  library.projects = [{ id: 'p1', name: 'One', directory: '/one' }, { id: 'p2', name: 'Two', directory: '/two' }];
+  const artifact = (id: string, sessionId: string, directory: string, data: any) => ({ id, sessionId, messageId: 'msg', partId: 'part', position: 0, format: 'MD', directory, ...data });
+  const add = (sessionId: string, directory: string, artifacts: any[]) => library.sessions.set(sessionId, { id: sessionId, title: sessionId, directory, projectId: null, updated: 1, artifacts });
+  add('ses_a', '/one', [
+    artifact('file-a', 'ses_a', '/one', { title: 'Report', kind: 'document', origin: 'Lien du message', path: '/one/report.md', createdAt: 1 }),
+    artifact('page-a', 'ses_a', '/one', { title: 'Shared', kind: 'page', origin: 'render.page', createdAt: 2 }),
+    artifact('shot-a', 'ses_a', '/one', { title: 'Shot', kind: 'image', origin: 'Pièce jointe', attachment: true, createdAt: 3 }),
+  ]);
+  add('ses_b', '/one', [
+    artifact('file-b', 'ses_b', '/one', { title: 'Report', kind: 'document', origin: 'Lien du message', path: '/one/report.md', createdAt: 10 }),
+    artifact('page-b', 'ses_b', '/one', { title: 'Shared  ', kind: 'page', origin: 'render.page', createdAt: 25 }),
+    artifact('shot-b', 'ses_b', '/one', { title: 'Shot', kind: 'image', origin: 'Pièce jointe', attachment: true, createdAt: 12 }),
+  ]);
+  add('ses_c', '/two', [
+    artifact('file-c', 'ses_c', '/two', { title: 'Report', kind: 'document', origin: 'Lien du message', path: '/one/report.md', createdAt: 20 }),
+    artifact('page-c', 'ses_c', '/two', { title: 'Shared', kind: 'page', origin: 'render.page', createdAt: 21 }),
+    artifact('shot-c', 'ses_c', '/two', { title: 'Shot', kind: 'image', origin: 'Pièce jointe', attachment: true, createdAt: 22 }),
+  ]);
+  const index = (params: Record<string, string>) => library.index(new URLSearchParams({ scope: 'all', project: 'all', type: 'all', q: '', page: '1', size: '12', latest: '1', ...params }));
+  expect(index({ scope: 'session', session: 'ses_a' }).artifacts?.map(row => row.id)).toEqual(['shot-a', 'page-a', 'file-a']);
+  expect(index({ scope: 'space', session: 'ses_a' }).artifacts?.map(row => row.id)).toEqual(['page-b', 'shot-b', 'file-b', 'shot-a']);
+  expect(index({}).artifacts?.map(row => row.id)).toEqual(['page-b', 'shot-c', 'file-c', 'shot-b', 'shot-a']);
+  expect(index({ type: 'page' }).artifacts?.map(row => row.id)).toEqual(['page-b']);
+  expect(index({ q: 'Shared' }).artifacts?.map(row => row.id)).toEqual(['page-b']);
+  expect(index({ latest: '0' }).total).toBe(9);
+  expect(() => index({ latest: '2' })).toThrow('Filtres');
+});
+
 test('Chats roots come from the local host, including canonical aliases, without remote redirects', async () => {
   const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
     expect(new URL(req.url).pathname).toBe('/api/fs/home');

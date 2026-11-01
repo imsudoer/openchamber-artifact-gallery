@@ -21,12 +21,26 @@ const items = [
   { id: 'f'.repeat(64), title: 'Rapport_' + 'x'.repeat(120), kind: 'document', format: 'MD', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Dessiner le réseau', sessionId: 'ses_demo', messageId: 'msg_long', directory: '/fixture', path: '/fixture/long.md', createdAt: 6, origin: 'Lien du message' },
 ];
 const projects = [{ id: 'p1', name: 'Atelier', directory: '/fixture' }, { id: 'p2', name: 'Maison', directory: '/fixture2' }];
-const library = new Library(async () => async path => path === '/api/project' ? [] : { data: [], cursor: {} }, async () => ['/chats']);
-for (const item of items) {
-  const session = library.sessions.get(item.sessionId) ?? { id: item.sessionId, title: item.sessionTitle, directory: item.directory, projectId: null, updated: 1, artifacts: [] };
-  session.artifacts.push({ ...item, position: 0, partId: 'fixture' } as any); library.sessions.set(item.sessionId, session);
-}
+const viewerItems: any[] = [
+  ...items,
+  { id: 'g'.repeat(64), title: 'Carte des services', kind: 'page', format: 'HTML', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Nouvelle carte', sessionId: 'ses_new', messageId: 'msg_new_page', directory: '/fixture', createdAt: 10, origin: 'render.page' },
+  { id: 'h'.repeat(64), title: 'Budget.csv', kind: 'table', format: 'CSV', projectId: 'p2', projectName: 'Maison', sessionTitle: 'Budget suivant', sessionId: 'ses_budget2', messageId: 'msg_budget2', directory: '/fixture2', path: '/fixture2/budget.csv', createdAt: 11, origin: 'Lien du message' },
+  { id: 'i'.repeat(64), title: 'Capture absente', kind: 'image', format: 'PNG', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Dessiner le réseau', sessionId: 'ses_demo', messageId: 'msg_missing2', directory: '/fixture', path: '/fixture/missing.png', createdAt: 12, origin: 'Capture navigateur' },
+  { id: 'j'.repeat(64), title: 'Carte  des services', kind: 'page', format: 'HTML', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Carte affinée', sessionId: 'ses_refined', messageId: 'msg_refined', directory: '/fixture', createdAt: 13, origin: 'render.page' },
+  { id: 'k'.repeat(64), title: 'Capture absente', kind: 'image', format: 'PNG', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Dessiner le réseau', sessionId: 'ses_demo', messageId: 'msg_upload', directory: '/fixture', createdAt: 14, origin: 'Pièce jointe', attachment: true },
+];
+const makeLibrary = (rows: any[]) => {
+  const result = new Library(async () => async path => path === '/api/project' ? [] : { data: [], cursor: {} }, async () => ['/chats']);
+  for (const item of rows) {
+    const session = result.sessions.get(item.sessionId) ?? { id: item.sessionId, title: item.sessionTitle, directory: item.directory, projectId: null, updated: 1, artifacts: [] };
+    session.artifacts.push({ ...item, position: 0, partId: 'fixture' } as any); result.sessions.set(item.sessionId, session);
+  }
+  return result;
+};
+const library = makeLibrary(items);
 await library.sync(projects, undefined, 'http://127.0.0.1:1234'); await library.settled();
+const viewerLibrary = makeLibrary(viewerItems);
+await viewerLibrary.sync(projects, undefined, 'http://127.0.0.1:1234'); await viewerLibrary.settled();
 const html = `<h1>Réseau local</h1><div class="oc-box"><p>Accès → Services → Stockage</p><div class="oc-bar" style="--value:65%"></div></div><button id="stale">Ancienne réponse</button><script>document.body.dataset.answer=String(openchamber.answer.choice);document.getElementById('stale').onclick=async()=>{try{await openchamber.submit({choice:'b'},'b')}catch{document.getElementById('stale').textContent='Demande fermée'}};try{parent.document.body.dataset.leak='yes'}catch{document.body.dataset.isolated='yes'}</script>`;
 const shell = `<!doctype html><style>html,body{margin:0;height:100%;background:#171717}iframe{display:block;width:100%;height:100%;border:0}</style><iframe id="guest" src="/panel/index.html" sandbox="allow-scripts"></iframe><script>
 const frame=document.getElementById('guest');window.calls=[];window.payloads=[];window.storage={};window.copyOversize=false;window.clipboardFault=false;Object.defineProperty(window,'preferences',{get(){return window.storage.preferences??null},set(v){window.storage.preferences=v}});window.activeSession={id:'ses_demo',title:'Fixture',busy:false};window.activeDirectory='/fixture';
@@ -34,7 +48,7 @@ window.switchSession=function(id,directory){window.activeSession=id?{id,title:id
 window.theme=function(light=false){const bg=light?'#fafafa':'#171717',fg=light?'#222222':'#dedede';return {mode:light?'light':'dark',tokens:{background:bg,elevated:light?'#eeeeee':'#242424',foreground:fg,elevatedForeground:fg,muted:light?'#666666':'#aaaaaa',mutedSurface:bg,subtle:bg,border:light?'#dddddd':'#444444',hover:light?'#dddddd':'#333333',active:'#555555',selection:light?'#e2e4ee':'#333345',selectionForeground:fg,focus:'#91a1ff',primary:'#91a1ff',primaryForeground:bg,primaryText:'#91a1ff',success:'#70d58b',warning:'#edca72',error:'#dd7777',info:'#91a1ff',successText:'#70d58b',warningText:'#edca72',errorText:'#dd7777',infoText:'#91a1ff',font:'"Geist Sans", sans-serif',mono:'monospace',radius:'9px'}}};
 window.locale='fr';window.ready=function(light=false,overrides={}){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'ready',payload:{theme:{...theme(light),tokens:{...theme(light).tokens,...overrides}},locale:window.locale,directory:window.activeDirectory,session:window.activeSession,surface:'page',connection:{connected:false,account:null},settings:{},item:null}},'*')};
 window.addEventListener('message',e=>{const m=e.data;if(e.source!==frame.contentWindow||m.channel!=='openchamber.sdk'||m.type!=='storage')return;const fail=window.storageFault==='preferences'?m.payload.key==='preferences':window.storageFault==='cache'&&m.payload.key!=='preferences';if(!fail)return;e.stopImmediatePropagation();window.payloads.push({type:m.type,payload:m.payload,failed:true});frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Fixture storage failure'},'*')},true);
-window.addEventListener('message',async e=>{if(e.source!==frame.contentWindow)return;const m=e.data;if(m.channel!=='openchamber.sdk')return;if(m.type==='hello'){ready();return}window.calls.push(m.type);window.payloads.push({type:m.type,payload:m.payload,target:window.activeSession?.id});let payload={};if(m.type==='workspace-read')payload={kind:'projects',state:'ready',projects:${JSON.stringify(projects)}};else if(m.type==='storage'){const {op,key,value}=m.payload;if(op==='set')window.storage[key]=value;if(op==='delete')delete window.storage[key];payload=op==='get'?{storage:true,op,found:key in window.storage,...(key in window.storage?{value:window.storage[key]}:{})}:op==='keys'?{storage:true,op,keys:Object.keys(window.storage)}:{storage:true,op}}else if(m.type==='service-request'){const r=await fetch('/fixture-service',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...m.payload,flags:{copyOversize:window.copyOversize}})});payload=await r.json()}if(m.type==='clipboard-write'&&window.clipboardFault){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Clipboard denied'},'*');return}frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:true,payload},'*')});</script>`;
+window.addEventListener('message',async e=>{if(e.source!==frame.contentWindow)return;const m=e.data;if(m.channel!=='openchamber.sdk')return;if(m.type==='hello'){ready();return}window.calls.push(m.type);window.payloads.push({type:m.type,payload:m.payload,target:window.activeSession?.id});let payload={};if(m.type==='workspace-read')payload={kind:'projects',state:'ready',projects:${JSON.stringify(projects)}};else if(m.type==='storage'){const {op,key,value}=m.payload;if(op==='set')window.storage[key]=value;if(op==='delete')delete window.storage[key];payload=op==='get'?{storage:true,op,found:key in window.storage,...(key in window.storage?{value:window.storage[key]}:{})}:op==='keys'?{storage:true,op,keys:Object.keys(window.storage)}:{storage:true,op}}else if(m.type==='service-request'){const r=await fetch('/fixture-service',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...m.payload,flags:{copyOversize:window.copyOversize,viewer:window.viewerMode}})});payload=await r.json()}if(m.type==='clipboard-write'&&window.clipboardFault){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Clipboard denied'},'*');return}frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:true,payload},'*')});</script>`;
 const iconModule = await Bun.build({ entrypoints: [join(root, 'src/project-icons.ts')], target: 'browser' });
 assert(iconModule.success);
 const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
@@ -43,16 +57,23 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
   if (url.pathname === '/fixture-project-icons.js') return new Response(iconModule.outputs[0], { headers: { 'content-type': 'text/javascript', 'access-control-allow-origin': 'null' } });
   if (url.pathname === '/fixture-service') {
     const request = await req.json(), path = new URL(request.path, url.origin); let status = 200, body: any;
-    if (path.pathname === '/index') body = library.index(path.searchParams);
-    else if (path.pathname === '/item') body = library.item(path.searchParams.get('id')!);
+    const target = request.flags?.viewer ? viewerLibrary : library;
+    if (path.pathname === '/index') body = target.index(path.searchParams);
+    else if (path.pathname === '/item') body = target.item(path.searchParams.get('id')!);
     else if (path.pathname === '/sync') body = { ok: true };
     else if (path.pathname === '/project-icon') body = path.searchParams.get('id') === 'p1' ? { mime: 'image/svg+xml', data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="teal"/></svg>').toString('base64') } : null;
     else if (path.pathname === '/cache-lock') body = { acquired: true };
-    else if (path.pathname === '/cache') body = request.method === 'POST' ? { ok: true } : { running: false, snapshot: library.snapshot() };
+    else if (path.pathname === '/cache') body = request.method === 'POST' ? { ok: true } : { running: false, snapshot: target.snapshot() };
     else if (path.pathname === '/resource') body = { data: Buffer.from('Service,Mensuel\nCalcul,18').toString('base64'), next: 25, done: true };
     else if (path.pathname === '/copy') {
       const id = path.searchParams.get('id');
       if (request.flags?.copyOversize) body = { mode: 'content', text: 'x'.repeat(32_001) };
+      else if (request.flags?.viewer) {
+        let item: any = null; try { item = viewerLibrary.item(id!); } catch {}
+        if (item?.kind === 'page') body = { mode: 'content', text: html };
+        else if (item?.kind === 'table') body = { mode: 'content', text: 'Service,Mensuel\nCalcul,18' };
+        else { status = 404; body = { error: 'Fichier source introuvable.' }; }
+      }
       else if ([items[0].id, items[3].id, items[4].id].includes(id!)) body = { mode: 'content', text: html };
       else if (id === items[1].id) body = { mode: 'content', text: 'Service,Mensuel\nCalcul,18' };
       else { status = 404; body = { error: 'Fichier source introuvable.' }; }
@@ -62,6 +83,12 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
       if (item && [items[0].id, items[3].id, items[4].id].includes(item.id)) {
         const name = `${item.title}.html`; await writeFile(join(downloads, name), html); body = { name };
       } else if (item && item.id === items[1].id) { await writeFile(join(downloads, 'budget.csv'), 'Service,Mensuel\nCalcul,18'); body = { name: 'budget.csv' }; }
+      else { status = 404; body = { error: 'Fichier source introuvable.' }; }
+    }
+    else if (request.flags?.viewer) {
+      let item: any = null; try { item = viewerLibrary.item(path.searchParams.get('id')!); } catch {}
+      if (item?.kind === 'page') body = { kind: 'page', html, answer: { choice: 'a' }, images: [], missing: [] };
+      else if (item?.kind === 'table' || item?.kind === 'document') body = { kind: item.kind, resource: { key: 'fixture', size: 25, mime: 'text/plain' }, missing: [] };
       else { status = 404; body = { error: 'Fichier source introuvable.' }; }
     }
     else if ([items[0].id, items[3].id, items[4].id].includes(path.searchParams.get('id')!)) body = { kind: 'page', html, answer: { choice: 'a' }, images: [], missing: [] };
@@ -427,7 +454,7 @@ try {
     await ux.keyboard.press('Enter');
     await uxGuest.getByRole('menu').waitFor();
     assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
-    assert.equal(await uxGuest.getByRole('menuitem').count(), 2);
+    assert.equal(await uxGuest.getByRole('menuitem').count(), 3);
     assert.equal(await uxGuest.getByRole('menuitem', { name: 'Copier le contenu', exact: true }).count(), 1);
     assert.equal(await uxGuest.getByRole('menuitem', { name: 'Télécharger', exact: true }).count(), 1);
     assert.equal(await uxFrame.evaluate(() => document.activeElement?.getAttribute('role')), 'menu');
@@ -494,7 +521,7 @@ try {
     assert.equal(await dialog.getByRole('button', { name: 'Ajouter au message', exact: true }).count(), 1);
     const detailTrigger = dialog.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true });
     await detailTrigger.click();
-    assert.equal(await dialog.getByRole('menuitem').count(), 3);
+    assert.equal(await dialog.getByRole('menuitem').count(), 4);
     await dialog.getByRole('menuitem', { name: 'Voir la session', exact: true }).click();
     await ux.waitForFunction(() => (window as any).calls.includes('open-session'));
     await uxFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
@@ -550,6 +577,131 @@ try {
     assert.deepEqual(uxErrors, []);
   } finally { await ux.close(); }
 
+  const viewer = await browser.newPage({ viewport: { width: 1180, height: 800 } });
+  const viewerErrors: string[] = [];
+  try {
+    viewer.on('pageerror', (error: Error) => viewerErrors.push(error.message));
+    await viewer.emulateMedia({ reducedMotion: 'no-preference' });
+    await viewer.addInitScript(() => { (window as any).viewerMode = true; });
+    await viewer.goto(server.url.href);
+    const viewerGuest = viewer.frameLocator('#guest');
+    await viewerGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    let viewerFrame = viewer.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await viewerFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 5);
+    await viewerFrame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length > 0);
+    const viewerDialog = viewerGuest.locator('.viewer-dialog');
+    const openCardViewer = async () => {
+      await viewerGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
+      await viewerGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+      await viewerDialog.waitFor();
+    };
+    const scopeButton = (name: string) => viewerDialog.getByRole('group', { name: 'Portée du visualiseur' }).getByRole('button', { name, exact: true });
+
+    // Full-panel viewer from a card: latest version resolved, date and provenance visible.
+    await openCardViewer();
+    await viewerFrame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length === 0);
+    await viewerFrame.waitForFunction(() => document.querySelector('.viewer-provenance')?.textContent?.includes('Dessiner le réseau'));
+    const box = await viewerDialog.boundingBox();
+    assert(box && box.width >= 1170 && box.height >= 790);
+    assert.equal(await viewerDialog.locator('#preview-title').innerText(), 'Carte des services');
+    const provenance = await viewerDialog.locator('.viewer-provenance').innerText();
+    assert(provenance.includes('Atelier') && provenance.includes('Dessiner le réseau'));
+    assert.equal(await viewerDialog.locator('.viewer-item').count(), 4);
+    assert.equal(await viewerDialog.locator('.viewer-item').filter({ hasText: 'Capture absente' }).count(), 2);
+
+    // Scope changes re-resolve the latest version: the project has a newer page with the same normalized title.
+    await scopeButton('Projet').click();
+    await viewerFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte  des services');
+    assert((await viewerDialog.locator('.viewer-provenance').innerText()).includes('Carte affinée'));
+    assert.equal(await viewerDialog.locator('.viewer-item').count(), 5);
+    await scopeButton('Tout').click();
+    await viewerFrame.waitForFunction(() => document.querySelectorAll('.viewer-item').length === 7);
+    assert.equal(await viewerDialog.locator('.viewer-item').filter({ hasText: 'Budget.csv' }).count(), 1);
+
+    // Type and latest filters combine with the scope; attachments stay ungrouped.
+    await viewerDialog.getByRole('button', { name: 'Filtrer par type' }).click();
+    await viewerDialog.getByRole('option', { name: 'Images', exact: true }).click();
+    await viewerFrame.waitForFunction(() => document.querySelectorAll('.viewer-item').length === 2);
+    await viewerDialog.getByRole('button', { name: 'Dernière version', exact: true }).click();
+    await viewerFrame.waitForFunction(() => document.querySelectorAll('.viewer-item').length === 3);
+
+    // Closing restores focus, and the viewer filters survive a panel reload.
+    await viewer.keyboard.press('Escape');
+    await viewerFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    assert.equal(await viewerFrame.evaluate(() => document.activeElement?.getAttribute('title')), 'Plus d’actions pour Carte des services');
+    await viewerFrame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length > 0);
+    await viewer.locator('#guest').evaluate((node: HTMLIFrameElement) => { node.src = node.src; });
+    await viewerGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    viewerFrame = viewer.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await viewerFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 5);
+    await openCardViewer();
+    assert.equal(await viewerDialog.getByRole('button', { name: 'Dernière version', exact: true }).getAttribute('aria-pressed'), 'false');
+    assert.equal(await viewerDialog.getByRole('button', { name: 'Filtrer par type' }).innerText(), 'Images');
+    assert.equal(await scopeButton('Tout').getAttribute('aria-pressed'), 'true');
+
+    // An unavailable source is explicit and replaces the previous frame instead of showing stale bytes.
+    await viewerDialog.getByRole('button', { name: 'Dernière version', exact: true }).click();
+    await viewerDialog.getByRole('button', { name: 'Filtrer par type' }).click();
+    await viewerDialog.getByRole('option', { name: 'Tous les types', exact: true }).click();
+    await viewerFrame.waitForFunction(() => document.querySelectorAll('.viewer-item').length === 7);
+    await viewerDialog.locator(`.viewer-item[data-id="${'i'.repeat(64)}"]`).click();
+    await viewerDialog.getByText('Fichier source introuvable.', { exact: true }).waitFor();
+    assert.equal(await viewerDialog.locator('.viewer-preview .page-frame').count(), 0);
+
+    // Opened from the detail view, Escape restores that detail view and its focus.
+    await viewer.keyboard.press('Escape');
+    await viewerFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    await viewerGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).click();
+    const detail = viewerGuest.locator('.preview-dialog');
+    await detail.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
+    await detail.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
+    await detail.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+    await viewerDialog.waitFor();
+    await viewer.keyboard.press('Escape');
+    await viewerDialog.waitFor({ state: 'detached' });
+    await detail.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
+    await viewerFrame.waitForFunction(() => document.activeElement?.getAttribute('data-focus') === 'detail:menu');
+    await viewer.keyboard.press('Escape');
+    await viewerFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    await viewerFrame.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Ouvrir Carte des services');
+
+    // Reduced motion neutralizes the viewer transition.
+    await openCardViewer();
+    const animation = () => viewerDialog.evaluate(node => getComputedStyle(node).animationDuration);
+    assert.notEqual(await animation(), '0s');
+    await viewer.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await animation(), '0s');
+    await viewer.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // A narrow panel keeps the viewer inside the viewport with a single stacked column.
+    await viewer.setViewportSize({ width: 360, height: 800 });
+    assert.equal(await viewerFrame.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    const narrow = await viewerDialog.boundingBox();
+    assert(narrow && narrow.width <= 360 && narrow.height <= 800);
+    assert.equal(await viewerDialog.getByRole('button', { name: 'Fermer', exact: true }).isVisible(), true);
+    assert.equal(await viewerDialog.locator('.viewer-body').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1);
+    await viewer.setViewportSize({ width: 1180, height: 800 });
+
+    // Ticket 02 actions are reused inside the viewer.
+    await viewerDialog.locator('[data-focus="viewer:menu"]').click();
+    await viewerDialog.getByRole('menuitem', { name: 'Copier le contenu', exact: true }).click();
+    await viewer.waitForFunction(() => (window as any).payloads.some((p: any) => p.type === 'clipboard-write'));
+    const copied = await viewer.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'clipboard-write').map((p: any) => p.payload.text).at(-1));
+    assert.equal(copied, html);
+    await viewerDialog.getByText('Contenu copié.', { exact: true }).waitFor();
+
+    // Viewer labels keep French/English parity.
+    await viewer.evaluate(() => { (window as any).locale = 'en-US'; (window as any).ready(); });
+    await viewerDialog.getByRole('button', { name: 'Latest version', exact: true }).waitFor();
+    assert.equal(await viewerDialog.getByRole('group', { name: 'Viewer scope' }).count(), 1);
+    assert.equal(await viewerDialog.getByRole('heading', { name: 'Resources', exact: true }).count(), 1);
+    await viewer.evaluate(() => { (window as any).locale = 'fr'; (window as any).ready(); });
+    await viewerDialog.getByRole('button', { name: 'Dernière version', exact: true }).waitFor();
+    await viewer.keyboard.press('Escape');
+    await viewerFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    assert.deepEqual(viewerErrors, []);
+  } finally { await viewer.close(); }
+
   // A failed preference write is retried once and reported instead of silently lost.
   const faultPage = await browser.newPage();
   const faultErrors: string[] = [];
@@ -567,7 +719,7 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles and preference-write retry.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions and narrow viewer layout.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);

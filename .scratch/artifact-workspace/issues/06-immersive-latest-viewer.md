@@ -13,25 +13,53 @@ bornes de chargement existantes s'appliquent sans régression.
 
 **Blocked by:** 04 (Menus concis, icônes SVG et accessibilité).
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Le visualiseur s'ouvre en plein écran depuis une carte et depuis la vue
+- [x] Le visualiseur s'ouvre en plein écran depuis une carte et depuis la vue
       détaillée, et se referme en restituant exactement le contexte antérieur.
-- [ ] La « dernière version » par ressource est résolue à l'ouverture : chemin
+- [x] La « dernière version » par ressource est résolue à l'ouverture : chemin
       normalisé pour les fichiers, titre exact dans la portée pour les pages
       immuables, aucun regroupement des pièces jointes ; date et provenance visibles.
-- [ ] Les filtres « dernière version » fonctionnent par type de ressource, par
+- [x] Les filtres « dernière version » fonctionnent par type de ressource, par
       projet et en global, et se combinent avec la portée en cours.
-- [ ] L'état du visualiseur persiste localement (périmètre de l'instance) :
+- [x] L'état du visualiseur persiste localement (périmètre de l'instance) :
       filtres, mode d'affichage et préférences reviennent aux réouvertures.
-- [ ] Une source indisponible est affichée comme telle, distincte d'un contenu
+- [x] Une source indisponible est affichée comme telle, distincte d'un contenu
       valide ; aucune donnée d'aperçu périmée ne se substitue à l'original
       (test de refus).
-- [ ] Les bornes de chargement existantes (lectures concurrentes limitées,
+- [x] Les bornes de chargement existantes (lectures concurrentes limitées,
       vignettes actives bornées, déchargement hors écran) restent respectées
       dans le visualiseur.
-- [ ] Navigation clavier complète, réduction de mouvement respectée, libellés
+- [x] Navigation clavier complète, réduction de mouvement respectée, libellés
       français/anglais complets, icônes et menus conformes au billet 04.
-- [ ] Couverture : contrats service/domaine (résolution de dernière version,
+- [x] Couverture : contrats service/domaine (résolution de dernière version,
       persistance) et vrai navigateur avec hôte synthétique (ouverture,
       filtres, persistance, états indisponibles).
+
+**Implémentation (2026-11-01) :** visualiseur livré en extension seule, sans
+modification du cœur ni du SDK, sans annotations ni épinglage. La boîte de
+dialogue existante est promue en plein panneau ; elle s'ouvre depuis le menu
+d'une carte ou de la vue détaillée et restaure le déclencheur ou la vue
+détaillée au retour. La résolution « dernière version » est un domaine pur
+(`src/latest.ts`) branché sur le paramètre existant `latest=0|1` de `/index` :
+regroupement des fichiers par chemin normalisé, des `render.page` par titre
+exact normalisé dans la portée, pièces jointes jamais regroupées. Les filtres
+(type, Session/Projet/Tout, dernière version) et l'état du visualiseur
+persistent dans `viewer-state` au périmètre de l'instance. Une source
+indisponible remplace le contenu par un état explicite, sans réutiliser les
+octets d'un aperçu antérieur. Le bac d'aperçu, la limite de deux lectures et le
+déchargement des vignettes restent inchangés.
+
+Vérifié par `bun test` (39 tests, 246 assertions), `bun run build`,
+`bun run docs:build`, la suite navigateur compilée avec hôte synthétique
+(ouverture carte/détail, résolution de dernière version par portée, filtres
+type/dernière version, persistance après rechargement, source indisponible sans
+image périmée, restitution du focus, réduction de mouvement, fenêtre étroite,
+actions de copie du billet 02), `test/benchmark.ts` (24 cartes, 6 iframes
+actives, index initial 9 174 octets, index inchangé 376 octets) et
+`test/site.ts` (23 pages, 390/1440 px). Captures publiques non modifiées : le
+visualiseur n'apparaît pas dans les captures existantes et aucun changement de
+comportement ne les exige. Limites : résolution ciblée par `q` et première page
+de 24 lignes (commentaire `shortcut:`), pagination du visualiseur à 24 lignes
+par page, pas de vérification visuelle sur l'hôte réel, ni Safari, Firefox ou
+mobile.

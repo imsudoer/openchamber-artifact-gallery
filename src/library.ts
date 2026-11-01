@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { extractArtifacts, pageContent, previousDirectory, imageSources, pathFromSource, type Artifact } from './artifacts';
 import { boundedSnapshot, validateSnapshot, type CachedSession } from './cache';
+import { latestRows } from './latest';
 import { CLIPBOARD_MAX, copyPayload, numberedFilename, safeFilename, textFormats, type CopyPayload } from './transfer';
 
 type Session = CachedSession;
@@ -146,8 +147,8 @@ export class Library {
   index(params: URLSearchParams) {
     const scope = params.get('scope') ?? 'all', project = params.get('project') ?? 'all', kind = params.get('type') ?? 'all';
     const sessionId = params.get('session'), directory = params.get('directory'), query = (params.get('q') ?? '').trim().toLocaleLowerCase('fr');
-    const size = Number(params.get('size') ?? 12), requestedPage = Number(params.get('page') ?? 1);
-    if (!['session', 'space', 'all'].includes(scope) || ![12, 24].includes(size) || !Number.isSafeInteger(requestedPage) || requestedPage < 1 || query.length > 1000 || (directory?.length ?? 0) > 4096 || (sessionId && !/^ses_[a-zA-Z0-9_-]+$/.test(sessionId))) throw new GalleryError(400, 'Filtres invalides.');
+    const size = Number(params.get('size') ?? 12), requestedPage = Number(params.get('page') ?? 1), latest = params.get('latest') ?? '0';
+    if (!['session', 'space', 'all'].includes(scope) || ![12, 24].includes(size) || !Number.isSafeInteger(requestedPage) || requestedPage < 1 || query.length > 1000 || (directory?.length ?? 0) > 4096 || (sessionId && !/^ses_[a-zA-Z0-9_-]+$/.test(sessionId)) || !['0', '1'].includes(latest)) throw new GalleryError(400, 'Filtres invalides.');
     const active = sessionId ? this.sessions.get(sessionId) : undefined;
     const space = this.space(active ? active.directory : directory, active?.projectId), rows = this.list();
     const spaces = new Map<string, Space & { count: number }>(this.projects.map(p => [p.id, { id: p.id, name: p.name, kind: 'project', count: 0 }]));
@@ -156,11 +157,12 @@ export class Library {
       existing.count++; spaces.set(existing.id, existing);
     }
     const context = { space, sessionCount: rows.filter(row => row.sessionId === sessionId).length, spaceCount: space.kind === 'unknown' ? 0 : rows.filter(row => row.projectId === space.id).length, total: rows.length, projectsCount: rows.filter(row => row.spaceKind === 'project').length };
-    const matches = rows.filter(row => (scope === 'session' ? row.sessionId === sessionId : scope === 'space' ? space.kind !== 'unknown' && row.projectId === space.id : project === 'all' || (project === 'projects' ? row.spaceKind === 'project' : row.projectId === project))
-      && (kind === 'all' || row.kind === kind) && (!query || [row.title, row.projectName, row.sessionTitle, row.path ?? ''].join(' ').toLocaleLowerCase('fr').includes(query)));
+    const scoped = rows.filter(row => scope === 'session' ? row.sessionId === sessionId : scope === 'space' ? space.kind !== 'unknown' && row.projectId === space.id : project === 'all' || (project === 'projects' ? row.spaceKind === 'project' : row.projectId === project));
+    const candidates = latest === '1' ? latestRows(scoped) : scoped;
+    const matches = candidates.filter(row => (kind === 'all' || row.kind === kind) && (!query || [row.title, row.projectName, row.sessionTitle, row.path ?? ''].join(' ').toLocaleLowerCase('fr').includes(query)));
     const total = matches.length, pages = Math.max(1, Math.ceil(total / size)), page = Math.min(requestedPage, pages);
     const artifacts = matches.slice((page - 1) * size, page * size), catalog = [...spaces.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-    const version = createHash('sha256').update(JSON.stringify([scope, project, sessionId, directory, query, kind, size, page, total, artifacts, catalog, context])).digest('hex');
+    const version = createHash('sha256').update(JSON.stringify([scope, project, sessionId, directory, query, kind, size, page, latest, total, artifacts, catalog, context])).digest('hex');
     const unchanged = params.get('version') === version;
     return { version, unchanged, page, pages, total, context, status: this.status, warning: this.classificationWarning, ...(unchanged ? {} : { artifacts, spaces: catalog }) };
   }
