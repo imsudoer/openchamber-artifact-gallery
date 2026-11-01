@@ -5,6 +5,7 @@ const PATHS = {
   more: 'M6 12h.01M12 12h.01M18 12h.01',
   close: 'M6 6l12 12M18 6L6 18',
   chats: 'M20 14.5a2 2 0 0 1-2 2H8l-4 3.5V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z',
+  pin: 'M9 4h6M10 4v5l-3 3h10l-3-3V4M12 12v9',
 } as const;
 export type IconName = keyof typeof PATHS;
 

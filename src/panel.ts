@@ -8,6 +8,7 @@ import { chunksFor, readCache, persistCache, withCacheLease } from './cache';
 import { ProjectIcons } from './project-icons';
 import { CLIPBOARD_MAX, copyMode } from './transfer';
 import { resourceKey } from './latest';
+import { PIN_REFRESH_KEY, PIN_REFRESH_MS, pinFor, pinPreference, periodicRefreshAllowed, readPins, removePin, resolvePin, writePin, type Pin } from './pins';
 
 type Item = ReturnType<Library['list']>[number];
 type Index = ReturnType<Library['index']>;
@@ -36,6 +37,8 @@ let viewerState: ViewerState = { latest: true, scope: 'session', type: 'all' };
 let viewerRows: Item[] = [], viewerSelected: Item | null = null, viewerReturn: Item | null = null;
 let viewerPage = 1, viewerPages = 1, viewerTotal = 0, viewerEpoch = 0, viewerSave = Promise.resolve();
 let viewerTitle: HTMLElement, viewerProvenance: HTMLElement, viewerList: HTMLElement, viewerPreview: HTMLElement, viewerActions: HTMLElement, viewerStatus: HTMLElement, viewerActionStatus: HTMLElement, viewerActionError: HTMLElement;
+let viewerRefreshButton: HTMLButtonElement, viewerRefreshStatus: HTMLElement, viewerLastRefresh = 0, viewerRefreshing = false, viewerRefreshTimer: ReturnType<typeof setTimeout>;
+let pins: Pin[] = [], pinRows = new Map<string, Item | 'missing'>(), pinRowsLoaded = false, pinRefresh = { periodic: true };
 let cacheReady = false, cacheRestored = false, cacheSaving = false, disposed = false, cacheWarning = '';
 let cacheTimer: ReturnType<typeof setTimeout>;
 
@@ -58,6 +61,7 @@ async function persistWhenSettled() {
 }
 const header = el('header', 'toolbar'), actions = el('div', 'toolbar-actions'), scopes = el('div', 'scope-tabs'), scopeContext = el('div', 'scope-context');
 const layout = el('div', 'gallery-layout'), explorer = el('nav', 'explorer'), work = el('div', 'gallery-work'), controls = el('div', 'controls');
+const pinned = el('section', 'pinned'); pinned.setAttribute('aria-label', 'Ressources épinglées');
 const notice = el('p', 'notice'), errorLine = el('p', 'error'), transferStatus = el('p', 'transfer-status'), content = el('section', 'content'), destination = el('p', 'destination'), footer = el('footer', 'gallery-footer'), lastRead = el('p', 'last-read');
 notice.setAttribute('role', 'status'); errorLine.setAttribute('role', 'alert'); transferStatus.setAttribute('role', 'status');
 errorLine.setAttribute('aria-atomic', 'true'); transferStatus.setAttribute('aria-live', 'polite'); transferStatus.setAttribute('aria-atomic', 'true');
@@ -112,6 +116,64 @@ async function openSession(item: Item) {
   try { await host.openSession(item.sessionId); closeDialog(); }
   catch (error) { report(error); }
 }
+const pinnedPin = (artifactId: string) => pins.find(pin => pin.artifactId === artifactId);
+/** A pin keeps its random local identity across refreshes and reopenings (ADR 0002). */
+async function togglePin(item: Item, control: HTMLButtonElement) {
+  const existing = pinnedPin(item.id);
+  try {
+    if (existing) { await removePin(host.storage, existing.pinId); pins = pins.filter(pin => pin.pinId !== existing.pinId); }
+    else {
+      const pin = pinFor(item, viewerState.scope, crypto.randomUUID(), Date.now());
+      await writePin(host.storage, pin); pins = [pin, ...pins];
+    }
+    pinRows = new Map([...pinRows].filter(([id]) => pinnedPin(id)));
+    if (!existing) pinRows.set(item.id, item);
+    control.setAttribute('aria-pressed', String(!existing));
+    control.setAttribute('aria-label', t(existing ? 'Désépingler {title}' : 'Épingler {title}', { title: item.title }));
+    control.title = control.getAttribute('aria-label')!;
+    renderPinned(); schedulePinRefresh();
+    // The open viewer already re-read this source, so pinning it now has a truthful refresh date.
+    if (viewerSelected?.id === item.id) { if (!existing) viewerLastRefresh = Date.now(); updateViewerChrome(item); }
+    transferStatus.textContent = t(existing ? 'Épingle retirée.' : 'Artefact épinglé.');
+  } catch (error) { report(error); }
+}
+function pinToggle(item: Item) {
+  const pinned = Boolean(pinnedPin(item.id));
+  const control = iconButton('pin', t(pinned ? 'Désépingler {title}' : 'Épingler {title}', { title: item.title }), () => void togglePin(item, control), 'icon-button pin-toggle');
+  control.setAttribute('aria-pressed', String(pinned));
+  control.dataset.focus = 'pin:' + item.id;
+  return control;
+}
+/** Pinned artifacts stay reachable outside the current filters; a gone source stays explicit. */
+function renderPinned() {
+  pinned.replaceChildren(); pinned.hidden = !pins.length;
+  if (!pins.length) return;
+  pinned.append(el('h2', '', t('Épinglés')));
+  const list = el('div', 'pinned-list');
+  for (const pin of pins) {
+    const row = pinRows.get(pin.artifactId), title = row && row !== 'missing' ? row.title : t(pinRowsLoaded ? 'Source indisponible' : 'Chargement…');
+    const item = el('div', 'pinned-item'), open = button('', () => { if (row && row !== 'missing') void openViewer(row, open, 'card'); }, 'pinned-open');
+    open.dataset.focus = 'pin:' + pin.pinId;
+    open.append(el('span', 'pinned-title', title), el('span', 'pinned-meta', t('Épinglé · {date}', { date: dateLabel(new Date(pin.createdAt)) })));
+    open.disabled = !row || row === 'missing';
+    const unpin = iconButton('pin', t('Désépingler {title}', { title }), () => void unpinFromStrip(pin), 'icon-button pin-toggle');
+    unpin.setAttribute('aria-pressed', 'true');
+    item.append(open, unpin); list.append(item);
+  }
+  pinned.append(list);
+}
+async function unpinFromStrip(pin: Pin) {
+  try { await removePin(host.storage, pin.pinId); pins = pins.filter(entry => entry.pinId !== pin.pinId); pinRows.delete(pin.artifactId); renderPinned(); schedulePinRefresh(); if (viewerSelected?.id === pin.artifactId) updateViewerChrome(viewerSelected); transferStatus.textContent = t('Épingle retirée.'); }
+  catch (error) { report(error); }
+}
+async function loadPinRows() {
+  const next = new Map<string, Item | 'missing'>();
+  for (const pin of pins) {
+    try { next.set(pin.artifactId, await request('/item?id=' + pin.artifactId)); }
+    catch { next.set(pin.artifactId, 'missing'); }
+  }
+  pinRows = next; pinRowsLoaded = true; renderPinned();
+}
 /** One overflow per artifact: copy, download, the session link and the viewer. */
 function artifactMenu(root: HTMLElement, item: Item, surface: 'card' | 'detail' | 'viewer', status: HTMLElement, errors: HTMLElement) {
   const label = t('Plus d’actions pour {title}', { title: item.title });
@@ -139,6 +201,7 @@ const closeDialog = () => dialog.close();
 dialog.addEventListener('close', () => {
   const target = returnFocus, itemId = detail?.id; returnFocus = null;
   modalVersion++; activePreview = null; detail = null; viewerSelected = null; viewerReturn = null; viewerRows = []; viewerEpoch++;
+  clearTimeout(viewerRefreshTimer); viewerLastRefresh = 0; viewerRefreshing = false;
   dialog.replaceChildren(); scheduleThumbnails();
   if (document.activeElement !== document.body) return;
   (target?.isConnected ? target : itemId ? content.querySelector<HTMLElement>(`[data-focus="card:${itemId}"]`) : null)?.focus({ preventScroll: true });
@@ -186,7 +249,7 @@ function renderChrome() {
   if (!mounted) return;
   projectIcons.configure(settings.projectIcons, location.origin, context.theme.mode);
   document.documentElement.lang = locale; document.title = t('Galerie'); header.querySelector('h1')!.textContent = t('Galerie');
-  content.setAttribute('aria-label', t('Artefacts')); explorer.setAttribute('aria-label', t('Explorer les espaces')); scopes.setAttribute('aria-label', t('Portée de la galerie'));
+  content.setAttribute('aria-label', t('Artefacts')); explorer.setAttribute('aria-label', t('Explorer les espaces')); scopes.setAttribute('aria-label', t('Portée de la galerie')); pinned.setAttribute('aria-label', t('Ressources épinglées'));
   exploreButton.textContent = t('Explorer'); settingsButton.update({ label: t('Réglages') }); refreshButton.update({ label: t('Actualiser') });
   actions.querySelector('.oc-sdk-btn')?.setAttribute('aria-label', t('Réglages de la galerie'));
   typePicker.update({ options: [{ id: 'all', label: t('Tous les types') }, ...Object.entries(kinds).map(([id, label]) => ({ id, label: t(label) }))] });
@@ -217,7 +280,7 @@ function mount() {
   search = mountSearchField(searchSlot, { value: '', label: 'Rechercher les artefacts', placeholder: 'Rechercher', onChange(value) { query = value.slice(0, 1000); search.update({ value: query }); page = 1; clearTimeout(searchTimer); searchTimer = setTimeout(changeView, 180); } });
   typePicker = mountSelect(typeSlot, { value: type, options: [{ id: 'all', label: 'Tous les types' }, ...Object.entries(kinds).map(([id, label]) => ({ id, label }))], onChange(value) { type = value; page = 1; typePicker.update({ value }); changeView(); } });
   typeSlot.querySelector('button')?.setAttribute('aria-label', 'Filtrer par type');
-  work.append(controls, notice, errorLine, transferStatus, content); layout.append(explorer, work);
+  work.append(controls, pinned, notice, errorLine, transferStatus, content); layout.append(explorer, work);
   footer.append(destination, lastRead);
   app.replaceChildren(header, scopes, scopeContext, layout, footer, projectMenu, dialog); mounted = true; renderChrome();
 }
@@ -263,13 +326,14 @@ async function refresh(force = false) {
     await loadIndex();
   } catch (error) { report(error); }
   finally { refreshing = false; }
+  if (pins.length) void loadPinRows();
 }
 function followContext() {
   if (!mounted) return;
   closeDialog(); resetFilters(); result = null; viewEpoch++; version = ''; transferStatus.textContent = ''; clearThumbnails(); content.replaceChildren(); rerender();
   clearTimeout(contextTimer); contextTimer = setTimeout(() => void loadIndex(), 0);
 }
-document.addEventListener('visibilitychange', () => { if (!mounted) return; scheduleThumbnails(); if (document.visibilityState === 'visible') void refresh(); else clearTimeout(timer); });
+document.addEventListener('visibilitychange', () => { if (!mounted) return; scheduleThumbnails(); schedulePinRefresh(); if (document.visibilityState === 'visible') void refresh(); else clearTimeout(timer); });
 window.addEventListener('pagehide', () => { disposed = true; projectIcons.clear(); clearTimeout(cacheTimer); clearTimeout(timer); clearTimeout(searchTimer); clearTimeout(contextTimer); clearThumbnails(); host.dispose(); });
 
 const frameSizes = new ResizeObserver(entries => { for (const entry of entries) { const frame = entry.target.querySelector<HTMLIFrameElement>('.thumbnail-frame'); if (frame) frame.style.transform = `scale(${entry.contentRect.width / 720})`; } });
@@ -317,7 +381,7 @@ function renderContent() {
     const add = iconButton('plus', t('Ajouter {title} au message', { title: item.title }), () => void attach(item), 'icon-button quick-attach');
     add.disabled = !context.session;
     add.title = context.session ? t('Ajouter au brouillon actif') : t('Ouvre une conversation pour y ajouter cette référence.');
-    foot.append(source, actions); actions.append(add); artifactMenu(actions, item, 'card', transferStatus, errorLine);
+    foot.append(source, actions); actions.append(add, pinToggle(item)); artifactMenu(actions, item, 'card', transferStatus, errorLine);
     card.append(open, meta, foot); grid!.append(card);
     if (settings.previews === 'visible' && (item.kind === 'page' || item.kind === 'image')) observer.observe(thumb);
   }
@@ -392,6 +456,83 @@ async function latestVersion(item: Item, epoch: number): Promise<Item | null> {
   if (epoch !== viewerEpoch) return null;
   return (next.artifacts ?? []).find(row => resourceKey(row) === resourceKey(item)) ?? null;
 }
+const bridgeChannel = 'openchamber-preview-bridge';
+/** Parent half of the vendored eval bridge: the page answers on the same channel the bootstrap installs. */
+function evalInFrame(frame: HTMLIFrameElement, code: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const id = 'gallery-' + crypto.randomUUID();
+    const finish = (error: unknown, value?: unknown) => { clearTimeout(timer); window.removeEventListener('message', onMessage); if (error) reject(error); else resolve(value); };
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (event.source !== frame.contentWindow || !data || data.channel !== bridgeChannel || data.type !== 'result' || data.id !== id) return;
+      finish(data.ok ? null : Error(String(data.value)), data.value);
+    };
+    const timer = setTimeout(() => finish(Error('Bridge unavailable')), 1500);
+    window.addEventListener('message', onMessage);
+    frame.contentWindow?.postMessage({ channel: bridgeChannel, type: 'eval', id, code }, '*');
+  });
+}
+/** The frame is opaque-origin: scroll is read and restored through the eval bridge, never by DOM access. */
+async function scrollPosition(frame: HTMLIFrameElement) {
+  try {
+    const [x, y] = JSON.parse(String(await evalInFrame(frame, 'JSON.stringify([scrollX, scrollY])')));
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+  } catch { return null; }
+}
+async function restoreScroll(frame: HTMLIFrameElement, position: { x: number; y: number }) {
+  try { await evalInFrame(frame, `scrollTo(${Math.max(0, Math.round(position.x))}, ${Math.max(0, Math.round(position.y))})`); } catch {}
+}
+function frameLoaded(root: HTMLElement) {
+  return new Promise<void>(resolve => { const done = () => { clearTimeout(timer); root.removeEventListener('load', done, true); resolve(); }; const timer = setTimeout(done, 2000); root.addEventListener('load', done, true); });
+}
+/** Only the newest render with the exact pinned title in the pin's scope, never a fuzzy match. */
+async function resolvePinnedRow(pin: Pin): Promise<Item | null> {
+  const key = pin.resourceKey;
+  if (key?.kind !== 'title') return null;
+  // shortcut: reads page 1 of 24 exact-title candidates; upgrade if a scope holds more matches.
+  const next: Index = await request('/index?' + new URLSearchParams({ scope: key.scope, project: 'all', type: 'page', q: key.value, page: '1', size: '24', latest: '1', ...(context.session ? { session: context.session.id } : {}), ...(context.directory ? { directory: context.directory } : {}) }));
+  return resolvePin(pin, next.artifacts ?? []);
+}
+function schedulePinRefresh() {
+  clearTimeout(viewerRefreshTimer);
+  if (!dialog.open || !dialog.classList.contains('viewer-dialog') || !viewerSelected || !pinnedPin(viewerSelected.id)) return;
+  if (!periodicRefreshAllowed({ periodic: pinRefresh.periodic, hidden: document.visibilityState !== 'visible', editing: Boolean(dialog.querySelector('[data-annotation-editor="true"]')) })) return;
+  viewerRefreshTimer = setTimeout(() => void refreshViewer(true), PIN_REFRESH_MS);
+}
+/**
+ * Re-reads the pinned source through the existing display path, so annotation marks repaint on the
+ * new frame load. The swap is one srcdoc assignment: the frame is entirely old or entirely new.
+ */
+async function refreshViewer(periodic: boolean) {
+  const item = viewerSelected;
+  if (!item || !dialog.open) return;
+  const pin = pinnedPin(item.id);
+  if (!pin) return;
+  if (dialog.querySelector('[data-annotation-editor="true"]')) {
+    if (!periodic) viewerRefreshStatus.textContent = t('Rafraîchissement suspendu : une annotation est en cours d’édition.');
+    return;
+  }
+  if (viewerRefreshing) return;
+  viewerRefreshing = true;
+  const version = modalVersion;
+  if (!periodic) viewerRefreshStatus.textContent = t('Rafraîchissement…');
+  try {
+    const target = pin.resourceKey?.kind === 'title' ? await resolvePinnedRow(pin) : item;
+    if (version !== modalVersion) return;
+    if (!target) throw Error('Aucune version ne correspond encore au titre épinglé.');
+    const loaded = frameLoaded(viewerPreview), scroll = activePreview ? await scrollPosition(activePreview) : null;
+    await display(viewerPreview, target, true);
+    if (version !== modalVersion) return;
+    if (target !== item) { viewerSelected = target; updateViewerChrome(target); }
+    if (scroll && activePreview) { await loaded; if (version === modalVersion && activePreview) await restoreScroll(activePreview, scroll); }
+    viewerLastRefresh = Date.now();
+    viewerRefreshStatus.textContent = t('Dernier rafraîchissement · {time}', { time: new Date(viewerLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) });
+  } catch (error) {
+    if (version !== modalVersion) return;
+    // The previous frame stays untouched and is labelled unavailable; stale bytes never stand in for a new read.
+    viewerRefreshStatus.textContent = t('Rafraîchissement indisponible : {message}', { message: error instanceof Error ? error.message : 'Source indisponible.' });
+  } finally { viewerRefreshing = false; schedulePinRefresh(); }
+}
 function renderViewerList() {
   viewerList.replaceChildren(el('h3', '', t('Ressources')));
   for (const row of viewerRows) {
@@ -415,17 +556,27 @@ function updateViewerChrome(item: Item) {
   viewerProvenance.textContent = [new Date(item.createdAt).toLocaleString(locale), spaceName(item), item.sessionTitle, t(item.origin), item.format].join(' · ');
   viewerActions.replaceChildren();
   mountButton(viewerActions, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
+  viewerActions.append(pinToggle(item));
   artifactMenu(viewerActions, item, 'viewer', viewerActionStatus, viewerActionError);
   for (const node of viewerList.querySelectorAll<HTMLElement>('[data-id]')) node.setAttribute('aria-pressed', String(node.dataset.id === item.id));
+  const pinned = Boolean(pinnedPin(item.id));
+  viewerRefreshButton.hidden = !pinned; viewerRefreshButton.disabled = !pinned;
+  viewerRefreshStatus.textContent = pinned && viewerLastRefresh ? t('Dernier rafraîchissement · {time}', { time: refreshTime() }) : '';
   viewerStatus.textContent = t('{count} ressources', { count: viewerTotal });
 }
+const refreshTime = () => new Date(viewerLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 async function selectViewer(item: Item) {
-  viewerSelected = item;
+  viewerSelected = item; viewerLastRefresh = 0;
   const version = ++modalVersion; activePreview = null;
   viewerActionStatus.textContent = ''; viewerActionError.textContent = '';
   updateViewerChrome(item);
   viewerPreview.replaceChildren(el('p', 'source-note', t('Chargement…')));
-  try { await display(viewerPreview, item, true); }
+  try {
+    await display(viewerPreview, item, true);
+    if (version !== modalVersion) return;
+    if (pinnedPin(item.id)) { viewerLastRefresh = Date.now(); viewerRefreshStatus.textContent = t('Dernier rafraîchissement · {time}', { time: refreshTime() }); }
+    schedulePinRefresh();
+  }
   catch (error) {
     if (version !== modalVersion) return;
     activePreview = null;
@@ -475,7 +626,10 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
     node.dataset.viewerScope = id; node.setAttribute('aria-label', t(label)); node.setAttribute('aria-pressed', String(viewerState.scope === id)); scopeGroup.append(node);
   }
   viewerStatus = el('p', 'viewer-status'); viewerStatus.setAttribute('role', 'status'); viewerStatus.setAttribute('aria-atomic', 'true');
-  toolbar.append(latestButton, typeSlot, scopeGroup, viewerStatus);
+  viewerRefreshButton = button(t('Rafraîchir la source'), () => void refreshViewer(false), 'plain-button viewer-refresh');
+  viewerRefreshButton.hidden = true;
+  viewerRefreshStatus = el('p', 'viewer-refresh-status'); viewerRefreshStatus.setAttribute('role', 'status'); viewerRefreshStatus.setAttribute('aria-atomic', 'true');
+  toolbar.append(latestButton, typeSlot, scopeGroup, viewerRefreshButton, viewerStatus, viewerRefreshStatus);
   viewerList = el('nav', 'viewer-list'); viewerList.setAttribute('aria-label', t('Ressources'));
   viewerPreview = el('div', 'expanded-preview viewer-preview');
   viewerActions = el('div', 'viewer-actions');
@@ -502,6 +656,7 @@ async function openDetail(item: Item) {
   for (const [label, value] of [['Espace', spaceName(item)], ['Session', item.sessionTitle], ['Création', new Date(item.createdAt).toLocaleString(locale)], ['Type', item.format], ['Origine', t(item.origin)], ['Source', item.path ?? `Message ${item.messageId}`], ['Dossier', item.directory ?? t('Inconnu')]]) list.append(el('dt', '', t(label)), el('dd', '', value));
   const detailActions = el('div', 'detail-actions');
   mountButton(detailActions, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
+  detailActions.append(pinToggle(item));
   artifactMenu(detailActions, item, 'detail', dialogStatus, dialogError);
   details.append(list, detailActions, dialogStatus, dialogError, el('p', 'source-note', context.session ? t('Destination : {title}. Seule la référence sera ajoutée.', { title: context.session.title }) : t('Ouvre une conversation pour y ajouter cette référence.')), el('p', 'source-note', t('Aperçu depuis la source. Les anciennes demandes de réponse restent désactivées.')));
   preview.append(el('p', 'source-note', t('Chargement…'))); body.append(preview, details); dialog.append(body); showDialog();
@@ -535,6 +690,9 @@ function openSettings() {
   const iconRow = el('label', 'setting-row'), iconCheck = document.createElement('input'); iconCheck.type = 'checkbox'; iconCheck.checked = settings.projectIcons;
   iconCheck.onchange = () => { settings.projectIcons = iconCheck.checked; saveSettings(); rerender(); renderSpaces(projectMenu); };
   iconRow.append(el('span', '', t('Icônes des projets')), iconCheck); body.append(iconRow);
+  const pinRow = el('label', 'setting-row'), pinCheck = document.createElement('input'); pinCheck.type = 'checkbox'; pinCheck.checked = pinRefresh.periodic;
+  pinCheck.onchange = () => { pinRefresh = { periodic: pinCheck.checked }; savePinPreference(); schedulePinRefresh(); };
+  pinRow.append(el('span', '', t('Rafraîchissement périodique des épingles')), pinCheck); body.append(pinRow);
   row.append(el('span', '', t('Actualisation automatique')), check); body.append(row, el('p', 'source-note', t('2 lectures simultanées · 6 aperçus actifs maximum · pages de 12 ou 24 cartes. Les aperçus hors écran et ceux derrière une fenêtre sont déchargés. Ces limites ne plafonnent pas la RAM totale.')), el('p', 'source-note', t('L’apparence suit les couleurs, polices et arrondis transmis par OpenChamber. Le SDK 2.5.2 ne transmet pas l’échelle ni l’espacement de l’interface ; les polices externes peuvent utiliser une police de repli.')));
   dialog.append(body); showDialog();
 }
@@ -544,6 +702,9 @@ function saveSettings() {
     try { await host.storage.set('preferences', snapshot); }
     catch { await host.storage.set('preferences', snapshot); }
   }).catch(() => report(Error('Réglages non enregistrés : ils restent actifs pour cette ouverture.')));
+}
+function savePinPreference() {
+  host.storage.set(PIN_REFRESH_KEY, { ...pinRefresh }).catch(() => report(Error('Préférence de rafraîchissement non enregistrée : elle reste active pour cette ouverture.')));
 }
 async function openPendingItem() {
   if (!mounted || !pendingItem) return;
@@ -577,7 +738,9 @@ host.onReady(ready => {
         ? { latest: viewer.latest !== false, scope: ['session', 'space', 'all'].includes(viewer.scope) ? viewer.scope : context.session ? 'session' : 'all', type: viewer.type === 'all' || viewer.type in kinds ? viewer.type : 'all' }
         : { latest: true, scope: context.session ? 'session' : 'all', type: 'all' };
     } catch { viewerState = { latest: true, scope: context.session ? 'session' : 'all', type: 'all' }; }
-    updateLanguage(); scope = context.session ? 'session' : 'all'; mount();
+    try { pins = await readPins(host.storage); } catch { pins = []; }
+    try { pinRefresh = pinPreference(await host.storage.get(PIN_REFRESH_KEY)); } catch { pinRefresh = { periodic: true }; }
+    updateLanguage(); scope = context.session ? 'session' : 'all'; mount(); renderPinned();
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) { errorLine.textContent = t('Cette version de la galerie fonctionne sur l’instance locale OpenChamber.'); return; }
     try {
       await withCacheStorage(async (storage, owner, renew) => {

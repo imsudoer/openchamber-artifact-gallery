@@ -4,8 +4,8 @@ export type LatestCandidate = {
   path?: string; attachment?: boolean; createdAt: number;
 };
 
-const normalizedTitle = (title: string) => title.normalize('NFC').replace(/\s+/g, ' ').trim();
-const normalizedPath = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '') || '/';
+export const normalizedTitle = (title: string) => title.normalize('NFC').replace(/\s+/g, ' ').trim();
+export const normalizedPath = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '') || '/';
 
 /** Attachments are version-less, so each keeps its own key and is never grouped. */
 export function resourceKey(row: LatestCandidate): string {

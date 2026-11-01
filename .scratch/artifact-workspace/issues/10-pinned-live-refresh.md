@@ -19,32 +19,84 @@ cœur ni du SDK.
 **Blocked by:** 06 (Visualiseur immersif persistant avec filtres « dernière
 version »).
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Épingler et dé-épingler un artefact fonctionne depuis la galerie et le
+- [x] Épingler et dé-épingler un artefact fonctionne depuis la galerie et le
       visualiseur ; l'identité attribuée survit aux rafraîchissements et aux
       réouvertures.
-- [ ] Le contenu se rafraîchit depuis la source à l'ouverture, à la demande et
+- [x] Le contenu se rafraîchit depuis la source à l'ouverture, à la demande et
       périodiquement quand la vue est visible ; le rafraîchissement est
       suspendu quand la vue est masquée ; les bornes de chargement existantes
       sont respectées.
-- [ ] Le rafraîchissement périodique est désactivable par préférence locale ;
+- [x] Le rafraîchissement périodique est désactivable par préférence locale ;
       la date du dernier rafraîchissement est visible.
-- [ ] L'état de vue (défilement, zoom) et les annotations ancrées sont
+- [x] L'état de vue (défilement, zoom) et les annotations ancrées sont
       préservés à travers un rafraîchissement ; une ancre disparue reste stockée
       et est explicitement signalée introuvable ; le contenu affiché est toujours
       intégralement l'ancienne ou la nouvelle version (remplacement atomique).
-- [ ] Une source devenue indisponible affiche un état explicite, distinct d'un
+- [x] Une source devenue indisponible affiche un état explicite, distinct d'un
       contenu valide ; aucune donnée d'aperçu périmée ne se substitue à
       l'original (test de refus).
-- [ ] Invariant (test de refus) : aucune mise à jour n'est reçue d'un canal
+- [x] Invariant (test de refus) : aucune mise à jour n'est reçue d'un canal
       autre que la relecture de la source ; aucun envoi au modèle ; aucune
       écriture hors de la machine.
-- [ ] Les garanties d'isolement des aperçus s'appliquent sans changement (bac
+- [x] Les garanties d'isolement des aperçus s'appliquent sans changement (bac
       opaque, réseau bloqué).
-- [ ] La mise à jour explicite par l'agent via de nouveaux contrats reste
+- [x] La mise à jour explicite par l'agent via de nouveaux contrats reste
       documentée comme capacité différée (jalon 2), non promise ici.
-- [ ] Couverture : contrats service/domaine (identité stable, remplacement
+- [x] Couverture : contrats service/domaine (identité stable, remplacement
       atomique, préservation vue/annotations, refus de source indisponible) et
       vrai navigateur avec hôte synthétique (épinglage, rafraîchissement borné,
       désactivation, états).
+
+**Implémentation (2026-11-01) :** épinglage livré en extension seule, sans
+modification du cœur ni du SDK, sans canal de poussée, sans envoi au modèle et
+sans contournement du bac isolé. Le domaine pur `src/pins.ts` attribue à
+l'épinglage un `pinId = crypto.randomUUID()` qui référence l'`artifactId` et,
+pour les fichiers et les pages rendues, les données de résolution (chemin
+normalisé, ou titre exact et portée) ; les pièces jointes n'en portent pas. Le
+stockage garde une clé validée par épingle (`pin:<uuid>`), plafonnée à 200 avec
+refus explicite plutôt qu'éviction silencieuse ; une valeur corrompue est
+ignorée sans masquer les autres et aucune clé d'annotation n'est lue ni écrite.
+La préférence de rafraîchissement vit sous `pin-refresh`.
+
+L'épinglage est un bouton d'action sur la carte, dans la vue détaillée et dans le
+visualiseur ; la bande « Épinglés » garde les ressources visibles hors des
+filtres, signale une source disparue comme indisponible et permet de la
+désépingler. Une ressource épinglée relit sa source à l'ouverture (le `/preview`
+existant), à la demande et toutes les 60 secondes tant que le visualiseur est
+visible ; le rafraîchissement périodique est suspendu quand le panneau est masqué,
+quand la préférence est désactivée et quand un élément `data-annotation-editor`
+est ouvert (un rafraîchissement explicite est alors refusé avec un message, sans
+perdre le brouillon). L'heure du dernier rafraîchissement est affichée. Une page
+immuable n'est re-résolue que comme le rendu le plus récent portant le titre exact
+dans la portée de l'épingle ; un fichier est relu depuis sa source ; une pièce
+jointe reste immuable. Le remplacement passe par le chemin d'affichage existant
+(une seule affectation `srcdoc`, donc entièrement l'ancienne ou la nouvelle
+version) : une greffe sur le chargement du cadre s'exécute à chaque
+rafraîchissement, ce qui prépare la repeinture des marques du billet 09. Le
+défilement est capturé et restauré par le pont d'évaluation embarqué, le zoom
+appartient au parent et survit ; un échec du pont dégrade en absence de
+restauration. Une lecture en échec laisse le cadre précédent et affiche un avis
+explicite, sans substitution d'aperçu périmé. Aucune action n'appelle
+prompt/send/compose.
+
+Vérifié par `bun test src/` (48 tests, 286 assertions, dont 9 tests purs sur
+l'identité, la validation, le plafond, la résolution par type et la politique de
+rafraîchissement), `bun run build`, `bun run docs:build`, la suite navigateur
+compilée avec hôte synthétique (épinglage carte/visualiseur, identité conservée
+après rechargement, bande épinglée, désépinglage, rafraîchissement à la demande
+et périodique, suspension quand masqué, désactivation persistée, remplacement
+atomique pendant une lecture en vol, défilement et zoom préservés, source
+indisponible explicite, source épinglée disparue, greffe de chargement de cadre,
+pause pendant l'édition d'annotation, clé d'annotation intacte, aucun envoi),
+`test/benchmark.ts` (24 cartes, 6 iframes actives, index initial 9 174 octets,
+index inchangé 376 octets) et `test/site.ts` (23 pages, 390/1440 px). Captures
+publiques non modifiées.
+
+Limites : la mise à jour pilotée par l'agent reste une capacité différée du
+jalon 2, non promise ici ; aucun contrôle de zoom n'existe encore, seul un zoom
+appartenant au parent est préservé ; l'intervalle périodique est fixe (60 s) ;
+la re-résolution par titre lit la première page de 24 lignes (commentaire
+`shortcut:`) ; pas de vérification visuelle sur l'hôte réel, ni Safari, Firefox
+ou mobile.

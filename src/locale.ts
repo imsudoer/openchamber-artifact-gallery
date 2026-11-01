@@ -94,6 +94,17 @@ const english: Record<string, string> = {
   'Aucune ressource pour ces filtres.': 'No resource matches these filters.', '{count} ressources': '{count} resources',
   'Page {page} / {pages}': 'Page {page} / {pages}',
   'État du visualiseur non enregistré : il reste actif pour cette ouverture.': 'Viewer state not saved: it stays active for this session.',
+  'Épingler {title}': 'Pin {title}', 'Désépingler {title}': 'Unpin {title}', 'Épinglés': 'Pinned',
+  'Ressources épinglées': 'Pinned resources', 'Épinglé · {date}': 'Pinned · {date}',
+  'Artefact épinglé.': 'Artifact pinned.', 'Épingle retirée.': 'Pin removed.', 'Source indisponible': 'Source unavailable',
+  'Limite de 200 épingles atteinte. Désépingle une ressource avant d’en ajouter une autre.': 'Limit of 200 pins reached. Unpin a resource before adding another.',
+  'Rafraîchir la source': 'Refresh source', 'Rafraîchissement…': 'Refreshing…',
+  'Dernier rafraîchissement · {time}': 'Last refresh · {time}',
+  'Rafraîchissement suspendu : une annotation est en cours d’édition.': 'Refresh paused: an annotation is being edited.',
+  'Rafraîchissement indisponible : {message}': 'Refresh unavailable: {message}',
+  'Aucune version ne correspond encore au titre épinglé.': 'No version matches the pinned title yet.',
+  'Rafraîchissement périodique des épingles': 'Periodic pinned refresh',
+  'Préférence de rafraîchissement non enregistrée : elle reste active pour cette ouverture.': 'Refresh preference not saved: it stays active for this session.',
 };
 export function t(message: string, values: Record<string, string | number> = {}) {
   const text = locale === 'fr' ? message : english[message] ?? message.replace(/^Lecture OpenCode refusée \((\d+)\)\.$/, 'OpenCode read denied ($1).');
