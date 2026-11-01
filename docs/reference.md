@@ -40,6 +40,23 @@ late replies and makes no new requests. Closure also releases URLs. These bounds
 do not cap decoded image memory or total RAM. **Project icons** is enabled by default
 and saved in the existing native preferences; icons never enter storage or the index.
 
+### Full-screen viewer and latest versions
+
+The viewer promotes the existing detail dialog to the full panel and opens from a
+card or the detail view. Closing it restores the card menu trigger or the detail
+view and its focus. It reuses the same sandboxed preview, two concurrent source
+reads and one active preview; thumbnails unload while it is open.
+
+Opening resolves the latest resource through the existing
+`GET /index?...&latest=1` parameter, validated as `0` or `1`. File-backed rows
+group by normalized absolute path; `render.page` rows group by exact
+whitespace-normalized title within the selected Session, Project/Chats or All
+scope; attachments are never grouped. The viewer requests at most 24 rows per
+page and shows the displayed version's date, space, conversation, origin and
+format. Its latest toggle, scope and type filter persist in instance storage under
+`viewer-state`. A failed `/preview` replaces the stage with an explicit
+unavailable state; earlier resource bytes are never reused.
+
 ## Reusing an artifact
 
 **Add to message** uses `host.attach` to add a provenance reference to the current

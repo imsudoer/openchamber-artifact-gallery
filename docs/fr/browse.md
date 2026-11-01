@@ -23,6 +23,22 @@ la liste ne grandit pas indéfiniment.
 
 Sans résultat, efface les filtres ou élargis la portée avant d’actualiser.
 
+## Ouvrir le visualiseur plein écran
+
+Choisis **Plein écran** dans le menu d’actions d’un artefact, sur une carte ou
+dans la vue détaillée. Le visualiseur remplit le panneau, conserve le bac
+d’aperçu et les bornes de chargement, et se referme sur exactement la carte ou la
+vue détaillée d’origine.
+
+L’option **Dernière version** regroupe les artefacts par ressource : les fichiers
+par chemin normalisé, les pages rendues immuables par titre exact dans la portée
+choisie. Les pièces jointes ne sont jamais regroupées. Combine-la avec le filtre
+par type et la portée Session, Projet/Chats ou Tout. La date, l’espace, la
+conversation et l’origine affichés identifient la version lue. Les filtres du
+visualiseur et l’option de dernière version persistent sur cette instance
+OpenChamber. Une source supprimée ou déplacée s’affiche comme indisponible ; le
+visualiseur ne substitue jamais un aperçu antérieur.
+
 ## Changer de conversation
 
 La portée reste sélectionnée. Recherche, type, page et aperçu détaillé se

@@ -81,6 +81,10 @@ test('compiled Node service restores chunked metadata under a shared lease witho
       expect((await request('/sync', { projects: [project], hostOrigin })).status).toBe(202);
       await request('/cache');
       const index = await (await request('/index?scope=all&project=all&type=all&q=&page=1&size=12')).json();
+      expect((await request('/index?scope=all&project=all&type=all&q=&page=1&size=12&latest=2')).status).toBe(400);
+      const latest = await (await request('/index?scope=all&project=all&type=all&q=&page=1&size=12&latest=1')).json();
+      expect(latest.total).toBe(index.total);
+      expect(latest.artifacts).toHaveLength(index.artifacts.length);
       const page = index.artifacts.find((artifact: any) => artifact.kind === 'page');
       const note = index.artifacts.find((artifact: any) => artifact.path === join(home, 'note.md'));
       expect(page).toBeDefined(); expect(note).toBeDefined();

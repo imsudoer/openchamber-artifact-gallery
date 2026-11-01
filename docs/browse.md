@@ -23,6 +23,20 @@ The view shows 12 cards per page by default; choose 24 in gallery Settings.
 Pagination replaces the visible cards. It does not append an ever-growing list.
 No matches? Clear the filters or widen the scope before refreshing.
 
+## Open the full-screen viewer
+
+Choose **Full screen** from an artifact's actions menu on a card or in the detail
+view. The viewer fills the panel, keeps the preview sandbox and loading bounds,
+and closes back to the exact card or detail view you came from.
+
+The **Latest version** toggle groups artifacts by resource: files by their
+normalized path, and immutable rendered pages by their exact title within the
+selected scope. Attachments are never grouped. Combine it with the type filter
+and the Session, Project/Chats or All scope. The displayed date, space,
+conversation and origin identify the version you are reading. Viewer filters and
+the latest toggle persist on this OpenChamber instance. A missing or moved source
+is shown as unavailable; the viewer never substitutes an earlier preview.
+
 ## When you change conversation
 
 Your chosen scope stays selected. The search, type filter, page and expanded preview

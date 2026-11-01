@@ -27,6 +27,8 @@ and fictional projects. No private sessions are used in public screenshots.*
   attached to every reference.
 - **Reuse with a click.** Add to message inserts a provenance chip, without sending.
   Click the chip to reopen the artifact. Content is read only when requested.
+- **See the latest version.** Open an artifact full-screen, filter the newest
+  resource by type and scope, and keep those viewer preferences on this instance.
 - **Keep loading bounded.** 12 or 24 cards per page, at most six active thumbnails
   and two concurrent source reads. Offscreen previews unload.
 - **Use your language.** English and French. Follow OpenChamber automatically, or

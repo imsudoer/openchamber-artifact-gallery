@@ -7,10 +7,12 @@ import { locale, setLocale, t, type Language } from './locale';
 import { chunksFor, readCache, persistCache, withCacheLease } from './cache';
 import { ProjectIcons } from './project-icons';
 import { CLIPBOARD_MAX, copyMode } from './transfer';
+import { resourceKey } from './latest';
 
 type Item = ReturnType<Library['list']>[number];
 type Index = ReturnType<Library['index']>;
 type Preferences = { previews: 'visible' | 'manual'; density: 'comfortable' | 'compact'; pageSize: 12 | 24; automatic: boolean; projectIcons: boolean; language: Language };
+type ViewerState = { latest: boolean; scope: 'session' | 'space' | 'all'; type: string };
 const host = connectHost(), app = document.getElementById('app')!;
 // Embedded fonts also work behind the host's per-document guest asset token.
 const fonts = document.createElement('style'); fonts.textContent = fontCss; document.head.append(fonts);
@@ -30,6 +32,10 @@ let saveQueue = Promise.resolve(), pendingFocus = '', returnFocus: HTMLElement |
 let pendingItem: string | null = null;
 let modalVersion = 0, activePreview: HTMLIFrameElement | null = null;
 let detail: Item | null = null;
+let viewerState: ViewerState = { latest: true, scope: 'session', type: 'all' };
+let viewerRows: Item[] = [], viewerSelected: Item | null = null, viewerReturn: Item | null = null;
+let viewerPage = 1, viewerPages = 1, viewerTotal = 0, viewerEpoch = 0, viewerSave = Promise.resolve();
+let viewerTitle: HTMLElement, viewerProvenance: HTMLElement, viewerList: HTMLElement, viewerPreview: HTMLElement, viewerActions: HTMLElement, viewerStatus: HTMLElement, viewerActionStatus: HTMLElement, viewerActionError: HTMLElement;
 let cacheReady = false, cacheRestored = false, cacheSaving = false, disposed = false, cacheWarning = '';
 let cacheTimer: ReturnType<typeof setTimeout>;
 
@@ -106,33 +112,39 @@ async function openSession(item: Item) {
   try { await host.openSession(item.sessionId); closeDialog(); }
   catch (error) { report(error); }
 }
-/** One overflow per artifact: copy, download, and the session link in the detail view. */
-function artifactMenu(root: HTMLElement, item: Item, surface: 'card' | 'detail', status: HTMLElement, errors: HTMLElement) {
+/** One overflow per artifact: copy, download, the session link and the viewer. */
+function artifactMenu(root: HTMLElement, item: Item, surface: 'card' | 'detail' | 'viewer', status: HTMLElement, errors: HTMLElement) {
   const label = t('Plus d’actions pour {title}', { title: item.title });
+  let trigger: HTMLButtonElement | null = null;
   mountMenu(root, {
     label, variant: 'ghost', size: 'sm',
     items: [
       { id: 'copy', label: copyLabel(item) },
       { id: 'download', label: t('Télécharger') },
-      ...(surface === 'detail' ? [{ id: 'session', label: t('Voir la session') }] : []),
+      ...(surface === 'card' ? [] : [{ id: 'session', label: t('Voir la session') }]),
+      ...(surface === 'viewer' ? [] : [{ id: 'viewer', label: t('Plein écran') }]),
     ],
-    onSelect: id => { if (id === 'copy') void copyArtifact(item, status, errors); else if (id === 'download') void downloadArtifact(item, status, errors); else void openSession(item); },
+    onSelect: id => { if (id === 'copy') void copyArtifact(item, status, errors); else if (id === 'download') void downloadArtifact(item, status, errors); else if (id === 'session') void openSession(item); else void openViewer(item, trigger, surface); },
   });
-  const trigger = root.lastElementChild!.querySelector('button')!;
+  trigger = root.lastElementChild!.querySelector('button')!;
   trigger.classList.add('icon-button', 'overflow-trigger');
   trigger.setAttribute('aria-expanded', 'false');
   trigger.prepend(icon('more'));
   trigger.querySelector('span')?.classList.add('visually-hidden');
   trigger.title = label;
+  if (surface === 'detail') trigger.dataset.focus = 'detail:menu';
+  if (surface === 'viewer') trigger.dataset.focus = 'viewer:menu';
 }
 const closeDialog = () => dialog.close();
 dialog.addEventListener('close', () => {
   const target = returnFocus, itemId = detail?.id; returnFocus = null;
-  modalVersion++; activePreview = null; detail = null; dialog.replaceChildren(); scheduleThumbnails();
+  modalVersion++; activePreview = null; detail = null; viewerSelected = null; viewerReturn = null; viewerRows = []; viewerEpoch++;
+  dialog.replaceChildren(); scheduleThumbnails();
   if (document.activeElement !== document.body) return;
   (target?.isConnected ? target : itemId ? content.querySelector<HTMLElement>(`[data-focus="card:${itemId}"]`) : null)?.focus({ preventScroll: true });
 });
-dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closeDialog(); } });
+dialog.addEventListener('cancel', event => { if (dialog.classList.contains('viewer-dialog')) { event.preventDefault(); void closeViewer(); } });
+dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) { if (dialog.classList.contains('viewer-dialog')) void closeViewer(); else closeDialog(); } } });
 
 function filters() {
   return new URLSearchParams({ scope, project, type, q: query, page: String(page), size: String(settings.pageSize), ...(context.session ? { session: context.session.id } : {}), ...(context.directory ? { directory: context.directory } : {}) });
@@ -234,7 +246,7 @@ function renderStatus() {
 function updateLanguage() {
   if (!setLocale(context.locale, settings.language) || !mounted) return;
   rerender(true);
-  if (dialog.open) { if (dialog.classList.contains('settings-dialog')) openSettings(); else if (detail) void openDetail(detail); }
+  if (dialog.open) { if (dialog.classList.contains('settings-dialog')) openSettings(); else if (dialog.classList.contains('viewer-dialog') && viewerSelected) void openViewer(viewerSelected, null, 'viewer'); else if (detail) void openDetail(detail); }
 }
 async function refresh(force = false) {
   if (refreshing || !mounted || !cacheReady) return;
@@ -359,6 +371,128 @@ function showDialog() {
   if (!dialog.open) { returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null; dialog.showModal(); }
   scheduleThumbnails();
 }
+function saveViewerState() {
+  const snapshot = { latest: viewerState.latest, scope: viewerState.scope, type: viewerState.type };
+  viewerSave = viewerSave.catch(() => {}).then(() => host.storage.set('viewer-state', snapshot)).catch(() => report(Error('État du visualiseur non enregistré : il reste actif pour cette ouverture.')));
+}
+function viewerParams(overrides: { type?: string; q?: string; page?: number } = {}) {
+  return new URLSearchParams({
+    scope: viewerState.scope, project: 'all', type: overrides.type ?? viewerState.type, q: overrides.q ?? '',
+    page: String(overrides.page ?? viewerPage), size: '24',
+    ...(context.session ? { session: context.session.id } : {}),
+    ...(context.directory ? { directory: context.directory } : {}),
+    ...(viewerState.latest ? { latest: '1' } : {}),
+  });
+}
+async function latestVersion(item: Item, epoch: number): Promise<Item | null> {
+  if (!viewerState.latest || item.attachment) return item;
+  // shortcut: narrows with the first title word or path and reads page 1; upgrade if a scope holds more than 24 newer same-query rows.
+  const term = item.kind === 'page' ? item.title.trim().split(/\s+/)[0] : item.path ?? item.title;
+  const next: Index = await request('/index?' + viewerParams({ type: 'all', q: term, page: 1 }));
+  if (epoch !== viewerEpoch) return null;
+  return (next.artifacts ?? []).find(row => resourceKey(row) === resourceKey(item)) ?? null;
+}
+function renderViewerList() {
+  viewerList.replaceChildren(el('h3', '', t('Ressources')));
+  for (const row of viewerRows) {
+    const node = button('', () => void selectViewer(row), 'viewer-item');
+    node.dataset.id = row.id; node.dataset.focus = 'viewer:' + row.id;
+    node.setAttribute('aria-pressed', String(row.id === viewerSelected?.id));
+    node.title = row.title;
+    node.append(el('span', 'viewer-item-title', row.title), el('span', 'viewer-item-meta', [dateLabel(new Date(row.createdAt)), spaceName(row)].join(' · ')));
+    viewerList.append(node);
+  }
+  if (!viewerRows.length) viewerList.append(el('p', 'source-note', t('Aucune ressource pour ces filtres.')));
+  const pager = el('div', 'viewer-pager');
+  const previous = button(t('Page précédente'), () => { viewerPage--; void loadViewer(); }, 'plain-button');
+  const next = button(t('Page suivante'), () => { viewerPage++; void loadViewer(); }, 'plain-button');
+  previous.disabled = viewerPage <= 1; next.disabled = viewerPage >= viewerPages;
+  pager.append(previous, el('span', '', t('Page {page} / {pages}', { page: viewerPage, pages: viewerPages })), next);
+  viewerList.append(pager);
+}
+function updateViewerChrome(item: Item) {
+  viewerTitle.textContent = item.title; viewerTitle.title = item.title;
+  viewerProvenance.textContent = [new Date(item.createdAt).toLocaleString(locale), spaceName(item), item.sessionTitle, t(item.origin), item.format].join(' · ');
+  viewerActions.replaceChildren();
+  mountButton(viewerActions, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
+  artifactMenu(viewerActions, item, 'viewer', viewerActionStatus, viewerActionError);
+  for (const node of viewerList.querySelectorAll<HTMLElement>('[data-id]')) node.setAttribute('aria-pressed', String(node.dataset.id === item.id));
+  viewerStatus.textContent = t('{count} ressources', { count: viewerTotal });
+}
+async function selectViewer(item: Item) {
+  viewerSelected = item;
+  const version = ++modalVersion; activePreview = null;
+  viewerActionStatus.textContent = ''; viewerActionError.textContent = '';
+  updateViewerChrome(item);
+  viewerPreview.replaceChildren(el('p', 'source-note', t('Chargement…')));
+  try { await display(viewerPreview, item, true); }
+  catch (error) {
+    if (version !== modalVersion) return;
+    activePreview = null;
+    viewerPreview.replaceChildren(el('p', 'unavailable', t(error instanceof Error ? error.message : 'Source indisponible.')));
+  }
+}
+async function loadViewer(preferred?: Item) {
+  const epoch = ++viewerEpoch;
+  viewerStatus.textContent = t('Chargement des dernières versions…');
+  try {
+    const next: Index = await request('/index?' + viewerParams());
+    if (epoch !== viewerEpoch) return;
+    viewerRows = next.artifacts ?? []; viewerPage = next.page; viewerPages = next.pages; viewerTotal = next.total;
+    const resolved = preferred ? viewerRows.find(row => resourceKey(row) === resourceKey(preferred)) ?? await latestVersion(preferred, epoch) : null;
+    if (epoch !== viewerEpoch) return;
+    const selected = preferred ? resolved ?? preferred : viewerSelected ? viewerRows.find(row => row.id === viewerSelected!.id) ?? viewerRows.find(row => resourceKey(row) === resourceKey(viewerSelected!)) : undefined;
+    renderViewerList();
+    const nextSelection = selected ?? viewerRows[0];
+    if (nextSelection) await selectViewer(nextSelection);
+    else { viewerSelected = null; viewerPreview.replaceChildren(el('p', 'source-note', t('Aucune ressource pour ces filtres.'))); viewerStatus.textContent = t('{count} ressources', { count: 0 }); }
+  } catch (error) {
+    if (epoch !== viewerEpoch) return;
+    viewerRows = []; viewerTotal = 0; renderViewerList();
+    viewerPreview.replaceChildren(el('p', 'unavailable', t(error instanceof Error ? error.message : 'Source indisponible.')));
+    viewerStatus.textContent = '';
+  }
+}
+async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'card' | 'detail' | 'viewer') {
+  if (surface !== 'viewer') viewerReturn = surface === 'detail' ? item : null;
+  const wasOpen = dialog.open;
+  modalVersion++; activePreview = null; dialog.replaceChildren(); dialog.className = 'preview-dialog viewer-dialog';
+  const head = el('header', 'viewer-header'), heading = el('div', 'viewer-heading');
+  viewerTitle = el('h2', '', item.title); viewerTitle.id = 'preview-title';
+  viewerProvenance = el('p', 'viewer-provenance');
+  heading.append(viewerTitle, viewerProvenance);
+  head.append(heading, iconButton('close', t('Fermer'), () => void closeViewer(), 'icon-button dialog-close'));
+  const toolbar = el('div', 'viewer-toolbar');
+  const latestButton = button('', () => { viewerState.latest = !viewerState.latest; latestButton.setAttribute('aria-pressed', String(viewerState.latest)); saveViewerState(); viewerPage = 1; void loadViewer(); }, 'plain-button viewer-latest');
+  latestButton.textContent = t('Dernière version'); latestButton.setAttribute('aria-pressed', String(viewerState.latest));
+  const typeSlot = el('div', 'viewer-type');
+  const typeSelect = mountSelect(typeSlot, { value: viewerState.type, options: [{ id: 'all', label: t('Tous les types') }, ...Object.entries(kinds).map(([id, label]) => ({ id, label: t(label) }))], onChange(value) { viewerState.type = value; typeSelect.update({ value }); saveViewerState(); viewerPage = 1; void loadViewer(); } });
+  typeSlot.querySelector('button')?.setAttribute('aria-label', t('Filtrer par type'));
+  const scopeGroup = el('div', 'scope-tabs viewer-scopes'); scopeGroup.setAttribute('role', 'group'); scopeGroup.setAttribute('aria-label', t('Portée du visualiseur'));
+  const middle = result?.context.space?.kind === 'chats' ? 'Chats' : 'Projet';
+  for (const [id, label] of [['session', 'Session'], ['space', middle], ['all', 'Tout']] as const) {
+    const node = button(t(label), () => { viewerState.scope = id; saveViewerState(); for (const sibling of scopeGroup.querySelectorAll<HTMLElement>('[data-viewer-scope]')) sibling.setAttribute('aria-pressed', String(sibling.dataset.viewerScope === id)); viewerPage = 1; void loadViewer(); }, 'scope-tab');
+    node.dataset.viewerScope = id; node.setAttribute('aria-label', t(label)); node.setAttribute('aria-pressed', String(viewerState.scope === id)); scopeGroup.append(node);
+  }
+  viewerStatus = el('p', 'viewer-status'); viewerStatus.setAttribute('role', 'status'); viewerStatus.setAttribute('aria-atomic', 'true');
+  toolbar.append(latestButton, typeSlot, scopeGroup, viewerStatus);
+  viewerList = el('nav', 'viewer-list'); viewerList.setAttribute('aria-label', t('Ressources'));
+  viewerPreview = el('div', 'expanded-preview viewer-preview');
+  viewerActions = el('div', 'viewer-actions');
+  viewerActionStatus = el('p', 'transfer-status'); viewerActionStatus.setAttribute('role', 'status'); viewerActionStatus.setAttribute('aria-atomic', 'true');
+  viewerActionError = el('p', 'error'); viewerActionError.setAttribute('role', 'alert'); viewerActionError.setAttribute('aria-atomic', 'true');
+  const stage = el('div', 'viewer-stage'); stage.append(viewerPreview, viewerActions, viewerActionStatus, viewerActionError);
+  const body = el('div', 'viewer-body'); body.append(viewerList, stage);
+  dialog.append(head, toolbar, body); showDialog();
+  if (!wasOpen) returnFocus = trigger ?? returnFocus;
+  await loadViewer(item);
+}
+async function closeViewer() {
+  const restore = viewerReturn; viewerReturn = null; viewerEpoch++; viewerRows = []; viewerSelected = null;
+  if (!restore) { closeDialog(); return; }
+  await openDetail(restore);
+  dialog.querySelector<HTMLElement>('[data-focus="detail:menu"]')?.focus({ preventScroll: true });
+}
 async function openDetail(item: Item) {
   detail = item; dialogHeader(item.title);
   const body = el('div', 'dialog-body'), preview = el('div', 'expanded-preview'), details = el('aside', 'details'), list = el('dl');
@@ -437,6 +571,12 @@ host.onReady(ready => {
       const saved = await host.storage.get('preferences');
       if (saved && typeof saved === 'object' && !Array.isArray(saved)) settings = { previews: saved.previews === 'manual' ? 'manual' : 'visible', density: saved.density === 'compact' ? 'compact' : 'comfortable', pageSize: saved.pageSize === 24 ? 24 : 12, automatic: saved.automatic !== false, projectIcons: saved.projectIcons !== false, language: saved.language === 'en' || saved.language === 'fr' ? saved.language : 'auto' };
     } catch (error) { storageError = error; }
+    try {
+      const viewer = await host.storage.get('viewer-state');
+      viewerState = viewer && typeof viewer === 'object' && !Array.isArray(viewer)
+        ? { latest: viewer.latest !== false, scope: ['session', 'space', 'all'].includes(viewer.scope) ? viewer.scope : context.session ? 'session' : 'all', type: viewer.type === 'all' || viewer.type in kinds ? viewer.type : 'all' }
+        : { latest: true, scope: context.session ? 'session' : 'all', type: 'all' };
+    } catch { viewerState = { latest: true, scope: context.session ? 'session' : 'all', type: 'all' }; }
     updateLanguage(); scope = context.session ? 'session' : 'all'; mount();
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) { errorLine.textContent = t('Cette version de la galerie fonctionne sur l’instance locale OpenChamber.'); return; }
     try {
