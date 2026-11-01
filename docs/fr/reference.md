@@ -45,6 +45,29 @@ avant toute écriture. Ni le presse-papiers ni le fichier ne contiennent de
 métadonnées de l’index. Le cadre invité n’autorisant pas `allow-downloads`, le
 service local est le chemin d’enregistrement, sans modification du cœur ni du SDK.
 
+### Ressources épinglées
+
+**Épingler** est disponible sur les cartes, dans la vue détaillée et dans le
+visualiseur. Une épingle enregistre une petite valeur validée sous sa propre clé
+`pin:<uuid>`, avec une identité aléatoire attribuée à l’épinglage, l’`artifactId`
+référencé et, pour les fichiers et les pages rendues, les données de résolution
+(chemin normalisé, ou titre exact et portée). Les épingles sont plafonnées à 200
+avec un refus explicite plutôt qu’une éviction silencieuse, et la bande des
+épinglés résout chaque artefact via `/item`. Le rafraîchissement périodique est
+une préférence locale sous `pin-refresh`, active par défaut.
+
+Une ressource épinglée se rafraîchit à l’ouverture, à la demande et toutes les
+60 secondes tant que le visualiseur est visible, via les lectures `/preview` et
+`/index` existantes et le chemin d’affichage existant : une greffe sur le
+chargement du cadre s’exécute à chaque remplacement. Le rafraîchissement est
+suspendu quand le panneau est masqué, quand la préférence est désactivée et quand
+un élément marqué `data-annotation-editor="true"` est ouvert. Le défilement est
+capturé et restauré par le pont d’évaluation embarqué ; un échec du pont dégrade
+en absence de restauration. Le cadre est remplacé par une seule affectation
+`srcdoc`. Une lecture en échec laisse le cadre précédent et un avis explicite
+d’indisponibilité ; rien n’est substitué. Aucune action d’épingle ou de
+rafraîchissement n’envoie de message ni n’écrit hors de cette instance.
+
 ## Usages courants
 
 - [Retrouver un artefact](browse.md) : portées, filtres et actualisation.

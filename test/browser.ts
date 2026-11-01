@@ -41,14 +41,15 @@ const library = makeLibrary(items);
 await library.sync(projects, undefined, 'http://127.0.0.1:1234'); await library.settled();
 const viewerLibrary = makeLibrary(viewerItems);
 await viewerLibrary.sync(projects, undefined, 'http://127.0.0.1:1234'); await viewerLibrary.settled();
-const html = `<h1>Réseau local</h1><div class="oc-box"><p>Accès → Services → Stockage</p><div class="oc-bar" style="--value:65%"></div></div><input id="note" value="Brouillon local"><button id="stale">Ancienne réponse</button><script>document.body.dataset.answer=String(openchamber.answer.choice);document.getElementById('stale').onclick=async()=>{try{await openchamber.submit({choice:'b'},'b')}catch{document.getElementById('stale').textContent='Demande fermée'}};try{parent.document.body.dataset.leak='yes'}catch{document.body.dataset.isolated='yes'}</script>`;
+const pageHtml = (version = 1) => `<h1>Réseau local</h1><div class="oc-box"><p>Accès → Services → ${version >= 3 ? 'Archivage' : 'Stockage'}</p><div class="oc-bar" style="--value:65%"></div></div><input id="note" value="Brouillon local"><button id="stale">Ancienne réponse</button><span id="version">v${version}</span>${'<div class="filler">Ligne de lecture pour le défilement.</div>'.repeat(60)}<script>document.body.dataset.answer=String(openchamber.answer.choice);document.getElementById('stale').onclick=async()=>{try{await openchamber.submit({choice:'b'},'b')}catch{document.getElementById('stale').textContent='Demande fermée'}};try{parent.document.body.dataset.leak='yes'}catch{document.body.dataset.isolated='yes'}</script>`;
+const html = pageHtml(1);
 const shell = `<!doctype html><style>html,body{margin:0;height:100%;background:#171717}iframe{display:block;width:100%;height:100%;border:0}</style><iframe id="guest" src="/panel/index.html" sandbox="allow-scripts"></iframe><script>
-const frame=document.getElementById('guest');window.calls=[];window.payloads=[];window.storage={};window.copyOversize=false;window.clipboardFault=false;Object.defineProperty(window,'preferences',{get(){return window.storage.preferences??null},set(v){window.storage.preferences=v}});window.activeSession={id:'ses_demo',title:'Fixture',busy:false};window.activeDirectory='/fixture';
+const frame=document.getElementById('guest');window.calls=[];window.payloads=[];window.storage={};window.copyOversize=false;window.clipboardFault=false;window.sourceVersion=1;window.previewMissing=false;window.hiddenId=null;window.previewDelay=0;Object.defineProperty(window,'preferences',{get(){return window.storage.preferences??null},set(v){window.storage.preferences=v}});window.activeSession={id:'ses_demo',title:'Fixture',busy:false};window.activeDirectory='/fixture';
 window.switchSession=function(id,directory){window.activeSession=id?{id,title:id,busy:false}:null;window.activeDirectory=directory;frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'directory',payload:{directory}},'*');frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'session',payload:{session:window.activeSession}},'*')};
 window.theme=function(light=false){const bg=light?'#fafafa':'#171717',fg=light?'#222222':'#dedede';return {mode:light?'light':'dark',tokens:{background:bg,elevated:light?'#eeeeee':'#242424',foreground:fg,elevatedForeground:fg,muted:light?'#666666':'#aaaaaa',mutedSurface:bg,subtle:bg,border:light?'#dddddd':'#444444',hover:light?'#dddddd':'#333333',active:'#555555',selection:light?'#e2e4ee':'#333345',selectionForeground:fg,focus:'#91a1ff',primary:'#91a1ff',primaryForeground:bg,primaryText:'#91a1ff',success:'#70d58b',warning:'#edca72',error:'#dd7777',info:'#91a1ff',successText:'#70d58b',warningText:'#edca72',errorText:'#dd7777',infoText:'#91a1ff',font:'"Geist Sans", sans-serif',mono:'monospace',radius:'9px'}}};
 window.locale='fr';window.ready=function(light=false,overrides={}){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'ready',payload:{theme:{...theme(light),tokens:{...theme(light).tokens,...overrides}},locale:window.locale,directory:window.activeDirectory,session:window.activeSession,surface:'page',connection:{connected:false,account:null},settings:{},item:null}},'*')};
 window.addEventListener('message',e=>{const m=e.data;if(e.source!==frame.contentWindow||m.channel!=='openchamber.sdk'||m.type!=='storage')return;const fail=window.storageFault==='preferences'?m.payload.key==='preferences':window.storageFault==='cache'&&m.payload.key!=='preferences';if(!fail)return;e.stopImmediatePropagation();window.payloads.push({type:m.type,payload:m.payload,failed:true});frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Fixture storage failure'},'*')},true);
-window.addEventListener('message',async e=>{if(e.source!==frame.contentWindow)return;const m=e.data;if(m.channel!=='openchamber.sdk')return;if(m.type==='hello'){ready();return}window.calls.push(m.type);window.payloads.push({type:m.type,payload:m.payload,target:window.activeSession?.id});let payload={};if(m.type==='workspace-read')payload={kind:'projects',state:'ready',projects:${JSON.stringify(projects)}};else if(m.type==='storage'){const {op,key,value}=m.payload;if(op==='set')window.storage[key]=value;if(op==='delete')delete window.storage[key];payload=op==='get'?{storage:true,op,found:key in window.storage,...(key in window.storage?{value:window.storage[key]}:{})}:op==='keys'?{storage:true,op,keys:Object.keys(window.storage)}:{storage:true,op}}else if(m.type==='service-request'){const r=await fetch('/fixture-service',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...m.payload,flags:{copyOversize:window.copyOversize,viewer:window.viewerMode}})});payload=await r.json()}if(m.type==='clipboard-write'&&window.clipboardFault){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Clipboard denied'},'*');return}frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:true,payload},'*')});</script>`;
+window.addEventListener('message',async e=>{if(e.source!==frame.contentWindow)return;const m=e.data;if(m.channel!=='openchamber.sdk')return;if(m.type==='hello'){ready();return}window.calls.push(m.type);window.payloads.push({type:m.type,payload:m.payload,target:window.activeSession?.id});let payload={};if(m.type==='workspace-read')payload={kind:'projects',state:'ready',projects:${JSON.stringify(projects)}};else if(m.type==='storage'){const {op,key,value}=m.payload;if(op==='set')window.storage[key]=value;if(op==='delete')delete window.storage[key];payload=op==='get'?{storage:true,op,found:key in window.storage,...(key in window.storage?{value:window.storage[key]}:{})}:op==='keys'?{storage:true,op,keys:Object.keys(window.storage)}:{storage:true,op}}else if(m.type==='service-request'){const r=await fetch('/fixture-service',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...m.payload,flags:{copyOversize:window.copyOversize,viewer:window.viewerMode,sourceVersion:window.sourceVersion,previewMissing:window.previewMissing,hiddenId:window.hiddenId,previewDelay:window.previewDelay}})});payload=await r.json()}if(m.type==='clipboard-write'&&window.clipboardFault){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Clipboard denied'},'*');return}frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:true,payload},'*')});</script>`;
 const iconModule = await Bun.build({ entrypoints: [join(root, 'src/project-icons.ts')], target: 'browser' });
 assert(iconModule.success);
 const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
@@ -58,8 +59,13 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
   if (url.pathname === '/fixture-service') {
     const request = await req.json(), path = new URL(request.path, url.origin); let status = 200, body: any;
     const target = request.flags?.viewer ? viewerLibrary : library;
-    if (path.pathname === '/index') body = target.index(path.searchParams);
-    else if (path.pathname === '/item') body = target.item(path.searchParams.get('id')!);
+    const hidden = request.flags?.hiddenId;
+    if (request.flags?.previewDelay) await Bun.sleep(request.flags.previewDelay);
+    if (path.pathname === '/index') {
+      body = target.index(path.searchParams);
+      if (hidden) body = { ...body, ...(body.artifacts ? { artifacts: body.artifacts.filter((row: any) => row.id !== hidden) } : {}) };
+    }
+    else if (path.pathname === '/item') { if (hidden && path.searchParams.get('id') === hidden) { status = 404; body = { error: 'Référence introuvable.' }; } else body = target.item(path.searchParams.get('id')!); }
     else if (path.pathname === '/sync') body = { ok: true };
     else if (path.pathname === '/project-icon') body = path.searchParams.get('id') === 'p1' ? { mime: 'image/svg+xml', data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="teal"/></svg>').toString('base64') } : null;
     else if (path.pathname === '/cache-lock') body = { acquired: true };
@@ -87,7 +93,8 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
     }
     else if (request.flags?.viewer) {
       let item: any = null; try { item = viewerLibrary.item(path.searchParams.get('id')!); } catch {}
-      if (item?.kind === 'page') body = { kind: 'page', html, answer: { choice: 'a' }, images: [], missing: [] };
+      if (request.flags?.previewMissing) { status = 404; body = { error: 'Fichier source introuvable.' }; }
+      else if (item?.kind === 'page') body = { kind: 'page', html: pageHtml(request.flags?.sourceVersion ?? 1), answer: { choice: 'a' }, images: [], missing: [] };
       else if (item?.kind === 'table' || item?.kind === 'document') body = { kind: item.kind, resource: { key: 'fixture', size: 25, mime: 'text/plain' }, missing: [] };
       else { status = 404; body = { error: 'Fichier source introuvable.' }; }
     }
@@ -426,7 +433,8 @@ try {
     // One primary action stays visible; copy/download live in a single overflow menu.
     const card = uxGuest.locator('.artifact').filter({ has: uxGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) });
     const cardActions = card.locator('.artifact-actions');
-    assert.equal(await cardActions.getByRole('button').count(), 2);
+    assert.equal(await cardActions.getByRole('button').count(), 3);
+    assert.equal(await cardActions.getByRole('button', { name: 'Épingler Carte des services', exact: true }).getAttribute('aria-pressed'), 'false');
     assert.equal(await cardActions.getByRole('button', { name: 'Ajouter Carte des services au message', exact: true }).count(), 1);
     assert.equal(await card.getByText('Copier', { exact: true }).count(), 0);
     assert.equal(await card.getByText('Télécharger', { exact: true }).count(), 0);
@@ -437,7 +445,7 @@ try {
 
     // Inline SVG icons inherit the host theme and stay decorative.
     const icons = await cardActions.getByRole('button').evaluateAll(nodes => nodes.map(node => ({ stroke: getComputedStyle(node.querySelector('svg')!).stroke, color: getComputedStyle(node).color, fill: node.querySelector('svg')!.getAttribute('fill'), hidden: node.querySelector('svg')!.getAttribute('aria-hidden'), width: node.querySelector('svg')!.getAttribute('width') })));
-    assert.equal(icons.length, 2);
+    assert.equal(icons.length, 3);
     for (const icon of icons) { assert.equal(icon.hidden, 'true'); assert.equal(icon.fill, 'none'); assert.equal(icon.stroke, icon.color); assert.equal(icon.color, 'rgb(170, 170, 170)'); assert.equal(icon.width, '16'); }
 
     // The empty Chats chip keeps its muted tone but stays legible next to filled initials.
@@ -945,6 +953,270 @@ try {
     assert(!finalCalls.some((call: string) => ['prompt', 'send', 'compose'].includes(call)));
     assert.deepEqual(notesErrors, []);
   } finally { await notes.close(); }
+  // Ticket 10: pinned resources, bounded refresh, preserved view, explicit unavailability.
+  const pins = await browser.newPage({ viewport: { width: 1180, height: 800 } });
+  const pinErrors: string[] = [];
+  try {
+    pinErrors.push(...[]);
+    pins.on('pageerror', (error: Error) => pinErrors.push(error.message));
+    await pins.addInitScript(() => { (window as any).viewerMode = true; });
+    await pins.clock.install();
+    await pins.goto(server.url.href);
+    const pinGuest = pins.frameLocator('#guest');
+    await pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    let pinFrame = pins.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    const pinCards = (count: number) => pinFrame.waitForFunction((n: number) => document.querySelectorAll('.artifact').length === n, count);
+    const pinKeys = () => pins.evaluate(() => Object.keys((window as any).storage).filter(key => key.startsWith('pin:')));
+    const storedPins = () => pins.evaluate(() => Object.entries((window as any).storage).filter(([key]) => key.startsWith('pin:')).map(([, value]) => value as any));
+    const previewCalls = () => pins.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'service-request' && p.payload.path.startsWith('/preview?')).length);
+    const cardPinButton = (title: string) => pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir ' + title, exact: true }) }).first().locator('.pin-toggle');
+    const reloadPanel = async (count = 5) => {
+      await pins.locator('#guest').evaluate((node: HTMLIFrameElement) => { node.src = node.src; });
+      await pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+      pinFrame = pins.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+      await pinCards(count);
+    };
+    await pinCards(5);
+
+    // Pin from a gallery card: a random local identity references the artifact, never its content.
+    await cardPinButton('Carte des services').click();
+    await pinFrame.waitForFunction(() => document.querySelectorAll('.pinned-item').length === 1);
+    assert.equal(await cardPinButton('Carte des services').getAttribute('aria-pressed'), 'true');
+    assert.equal(await pinGuest.locator('.pinned-title').innerText(), 'Carte des services');
+    assert.equal((await pinKeys()).length, 1);
+    const [cardPin] = await storedPins();
+    assert.equal(cardPin.artifactId, items[0].id);
+    assert.match(cardPin.pinId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.deepEqual(cardPin.resourceKey, { kind: 'title', value: 'Carte des services', scope: 'session' });
+    assert.equal((await pinKeys())[0], 'pin:' + cardPin.pinId);
+
+    // The identity survives a panel reload unchanged.
+    const firstKey = (await pinKeys())[0];
+    await reloadPanel();
+    await pinFrame.waitForFunction(() => document.querySelectorAll('.pinned-item').length === 1);
+    assert.deepEqual(await pinKeys(), [firstKey]);
+    assert.equal(await cardPinButton('Carte des services').getAttribute('aria-pressed'), 'true');
+
+    // Unpin from the pinned strip removes only the pin, never the artifact or other local data.
+    await pins.evaluate(() => { (window as any).storage['annotation:keep'] = { id: 'keep', artifactId: 'a'.repeat(64) }; });
+    await pinGuest.locator('.pinned-item .pin-toggle').click();
+    await pinFrame.waitForFunction(() => document.querySelectorAll('.pinned-item').length === 0);
+    assert.deepEqual(await pinKeys(), []);
+    assert(await pins.evaluate(() => Boolean((window as any).storage['annotation:keep'])));
+
+    // Pin from the viewer, then refresh the pinned source on demand.
+    await pinGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
+    await pinGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+    const pinDialog = pinGuest.locator('.viewer-dialog');
+    await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+    const inner = pinGuest.frameLocator('.viewer-preview .page-frame');
+    await inner.locator('#version').waitFor();
+    assert.equal(await inner.locator('#version').innerText(), 'v1');
+    await pinDialog.locator('.viewer-actions .pin-toggle').click();
+    await pinFrame.waitForFunction(() => !document.querySelector('.viewer-refresh')!.hasAttribute('hidden'));
+    const [viewerPin] = await storedPins();
+    assert.equal(viewerPin.artifactId, items[0].id);
+    assert.deepEqual(viewerPin.resourceKey, { kind: 'title', value: 'Carte des services', scope: 'session' });
+    assert.match(await pinDialog.locator('.viewer-refresh-status').innerText(), /^Dernier rafraîchissement · \d{2}:\d{2}$/);
+
+    // A frame-load hook (ticket 09's mark repaint seam) runs on every refresh through the display path.
+    await pinFrame.evaluate(() => {
+      (window as any).frameLoads = 0;
+      const root = document.querySelector('.viewer-preview')!;
+      const attach = () => root.querySelectorAll('iframe').forEach(frame => {
+        if ((frame as any).dataset.counted) return;
+        (frame as any).dataset.counted = '1';
+        frame.addEventListener('load', () => { (window as any).frameLoads += 1; });
+      });
+      new MutationObserver(attach).observe(root, { childList: true, subtree: true }); attach();
+    });
+    const frameLoads = () => pinFrame.evaluate(() => (window as any).frameLoads);
+    const beforeLoads = await frameLoads();
+
+    // Scroll is read and restored through the eval bridge; zoom stays parent-owned.
+    await inner.locator('body').evaluate(() => scrollTo(0, 300));
+    await pinFrame.evaluate(() => { document.querySelector<HTMLElement>('.viewer-preview')!.style.transform = 'scale(.9)'; });
+    await pins.evaluate(() => { (window as any).sourceVersion = 2; });
+    await pinDialog.getByRole('button', { name: 'Rafraîchir la source', exact: true }).click();
+    await inner.locator('#version').filter({ hasText: 'v2' }).waitFor();
+    assert.equal(await frameLoads(), beforeLoads + 1);
+    assert((await inner.locator('body').evaluate(() => scrollY)) >= 250);
+    assert.equal(await pinFrame.evaluate(() => document.querySelector<HTMLElement>('.viewer-preview')!.style.transform), 'scale(0.9)');
+    assert.match(await pinDialog.locator('.viewer-refresh-status').innerText(), /^Dernier rafraîchissement · \d{2}:\d{2}$/);
+
+    // Atomic replacement: while the new read is in flight the frame is still entirely the old version.
+    await pins.evaluate(() => { (window as any).previewDelay = 400; (window as any).sourceVersion = 3; });
+    await pinDialog.getByRole('button', { name: 'Rafraîchir la source', exact: true }).click();
+    await pinDialog.getByText('Rafraîchissement…', { exact: true }).waitFor();
+    assert.equal(await inner.locator('#version').innerText(), 'v2');
+    await inner.locator('#version').filter({ hasText: 'v3' }).waitFor();
+    await pins.evaluate(() => { (window as any).previewDelay = 0; });
+
+    // An unavailable source is explicit: the previous frame stays, labelled, and nothing is substituted.
+    await pins.evaluate(() => { (window as any).previewMissing = true; });
+    const beforeMissing = await previewCalls();
+    await pinDialog.getByRole('button', { name: 'Rafraîchir la source', exact: true }).click();
+    await pinDialog.getByText('Rafraîchissement indisponible : Fichier source introuvable.', { exact: true }).waitFor();
+    assert.equal(await previewCalls(), beforeMissing + 1);
+    assert.equal(await inner.locator('#version').innerText(), 'v3');
+    await pins.evaluate(() => { (window as any).previewMissing = false; });
+
+    // An open annotation editor suspends even an explicit refresh instead of discarding the draft.
+    await pinFrame.evaluate(() => { const editor = document.createElement('div'); editor.dataset.annotationEditor = 'true'; document.querySelector('.viewer-dialog')!.append(editor); });
+    const beforeEditor = await previewCalls();
+    await pinDialog.getByRole('button', { name: 'Rafraîchir la source', exact: true }).click();
+    await pinDialog.getByText('Rafraîchissement suspendu : une annotation est en cours d’édition.', { exact: true }).waitFor();
+    assert.equal(await previewCalls(), beforeEditor);
+    await pinFrame.evaluate(() => document.querySelector('[data-annotation-editor]')!.remove());
+
+    // Periodic refresh runs while visible, pauses when hidden, and can be disabled by preference.
+    await pins.evaluate(() => { (window as any).sourceVersion = 4; });
+    await pins.clock.fastForward(60_000);
+    await inner.locator('#version').filter({ hasText: 'v4' }).waitFor();
+    await pinFrame.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
+    await pins.evaluate(() => { (window as any).sourceVersion = 5; });
+    await pins.clock.fastForward(60_000);
+    assert.equal(await inner.locator('#version').innerText(), 'v4');
+    await pinFrame.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
+    await pins.clock.fastForward(60_000);
+    await inner.locator('#version').filter({ hasText: 'v5' }).waitFor();
+    await pinFrame.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); });
+
+    await pins.keyboard.press('Escape');
+    await pinFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    await pinGuest.getByRole('button', { name: 'Réglages de la galerie' }).click();
+    await pinGuest.getByRole('checkbox', { name: 'Rafraîchissement périodique des épingles' }).uncheck();
+    await pins.waitForFunction(() => (window as any).storage['pin-refresh']?.periodic === false);
+    await pinGuest.getByRole('button', { name: 'Fermer', exact: true }).click();
+    await pinGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
+    await pinGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+    await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+    const reopened = pinGuest.frameLocator('.viewer-preview .page-frame');
+    await reopened.locator('#version').filter({ hasText: 'v5' }).waitFor();
+    const beforeDisabled = await previewCalls();
+    await pins.evaluate(() => { (window as any).sourceVersion = 6; });
+    await pins.clock.fastForward(60_000);
+    assert.equal(await previewCalls(), beforeDisabled);
+    assert.equal(await reopened.locator('#version').innerText(), 'v5');
+    await pins.keyboard.press('Escape');
+    await pinFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    await reloadPanel();
+    await pinGuest.getByRole('button', { name: 'Réglages de la galerie' }).click();
+    assert.equal(await pinGuest.getByRole('checkbox', { name: 'Rafraîchissement périodique des épingles' }).isChecked(), false);
+    await pinGuest.getByRole('button', { name: 'Fermer', exact: true }).click();
+
+    // A pinned artifact whose source disappeared stays listed, explicit and removable.
+    const longPin = pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: /^Ouvrir Rapport_/ }) }).locator('.pin-toggle');
+    await longPin.click();
+    await pinFrame.waitForFunction(() => document.querySelectorAll('.pinned-item').length === 2);
+    await pins.evaluate((id: string) => { (window as any).hiddenId = id; }, 'f'.repeat(64));
+    await reloadPanel(4);
+    await pinFrame.waitForFunction(() => document.querySelectorAll('.pinned-item').length === 2);
+    const missingItem = pinFrame.locator('.pinned-item').filter({ hasText: 'Source indisponible' });
+    assert.equal(await missingItem.count(), 1);
+    assert.equal(await missingItem.locator('.pinned-open').isDisabled(), true);
+    await missingItem.locator('.pin-toggle').click();
+    await pinFrame.waitForFunction(() => document.querySelectorAll('.pinned-item').length === 1);
+    assert.equal((await storedPins()).length, 1);
+    await pins.evaluate(() => { (window as any).hiddenId = null; });
+
+    // Pins, refreshes and unpins never send anything to the model and never touch annotations.
+    const calls = await pins.evaluate(() => (window as any).calls);
+    for (const forbidden of ['prompt', 'send', 'compose', 'attach']) assert.equal(calls.includes(forbidden), false);
+    assert(await pins.evaluate(() => Boolean((window as any).storage['annotation:keep'])));
+    assert.deepEqual(pinErrors, []);
+  } finally { await pins.close(); }
+  // Combined contract: pinned refresh and anchored annotations on the same viewer.
+  const both = await browser.newPage({ viewport: { width: 1180, height: 800 } });
+  const bothErrors: string[] = [];
+  try {
+    both.on('pageerror', (error: Error) => bothErrors.push(error.message));
+    await both.addInitScript(() => { (window as any).viewerMode = true; });
+    await both.clock.install();
+    await both.goto(server.url.href);
+    const bothGuest = both.frameLocator('#guest');
+    await bothGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    const bothFrame = both.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await bothFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 5);
+    const bothDialog = bothGuest.locator('.viewer-dialog');
+    const bothPanel = bothDialog.locator('.viewer-annotations');
+    const bothEditor = bothPanel.locator('[data-annotation-editor="true"]');
+    const bothInner = bothGuest.frameLocator('.page-frame');
+    const marks = () => bothInner.locator('html').evaluate(() => (window as any).CSS?.highlights?.get('oc-chat-quote')?.size ?? 0);
+    const previewCalls = () => both.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'service-request' && p.payload.path.startsWith('/preview?')).length);
+    const annotationKeys = () => both.evaluate(() => Object.keys((window as any).storage).filter(key => key.startsWith('annotation:')));
+    const pinRecords = () => both.evaluate(() => Object.keys((window as any).storage).filter(key => key.startsWith('pin:')).map(key => (window as any).storage[key]));
+
+    await bothGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
+    await bothGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+    await bothDialog.waitFor();
+    await bothInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
+    await bothPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).waitFor();
+
+    // A real selection becomes an anchored annotation with one painted mark.
+    await bothInner.locator('.oc-box p').selectText();
+    await bothPanel.getByRole('button', { name: 'Annoter la sélection', exact: true }).click();
+    await bothEditor.waitFor();
+    await bothEditor.locator('textarea').fill('Suivre ce point après rafraîchissement.');
+    await bothEditor.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await bothEditor.waitFor({ state: 'detached' });
+    assert.equal(await bothPanel.locator('.annotation-item').count(), 1);
+    assert.equal(await marks(), 1);
+
+    // Pin the displayed artifact from the same viewer.
+    await bothDialog.locator('.viewer-actions .pin-toggle').click();
+    await bothFrame.waitForFunction(() => !document.querySelector('.viewer-refresh')!.hasAttribute('hidden'));
+    assert.equal((await pinRecords()).length, 1);
+
+    // A pin refresh goes through the display path: the new frame load repaints the existing mark.
+    await both.evaluate(() => { (window as any).sourceVersion = 2; });
+    await bothDialog.getByRole('button', { name: 'Rafraîchir la source', exact: true }).click();
+    await bothInner.locator('#version').filter({ hasText: 'v2' }).waitFor();
+    await bothFrame.waitForFunction(() => document.querySelectorAll('.annotation-item').length === 1);
+    assert.equal(await marks(), 1);
+    assert.equal(await bothPanel.locator('.annotation-unresolved').count(), 0);
+    assert.equal((await annotationKeys()).length, 1);
+
+    // A version without the quoted text keeps the annotation stored and labels the anchor.
+    await both.evaluate(() => { (window as any).sourceVersion = 3; });
+    await bothDialog.getByRole('button', { name: 'Rafraîchir la source', exact: true }).click();
+    await bothInner.locator('#version').filter({ hasText: 'v3' }).waitFor();
+    await bothPanel.getByText('Ancre introuvable dans cette version.', { exact: true }).waitFor();
+    assert.equal(await marks(), 0);
+    assert.equal((await annotationKeys()).length, 1);
+
+    // An open annotation editor pauses periodic refresh, and closing it resumes.
+    await bothPanel.getByRole('button', { name: 'Modifier', exact: true }).click();
+    await bothEditor.waitFor();
+    await both.evaluate(() => { (window as any).sourceVersion = 4; });
+    const beforeEditor = await previewCalls();
+    await both.clock.fastForward(60_000);
+    assert.equal(await previewCalls(), beforeEditor);
+    assert.equal(await bothInner.locator('#version').innerText(), 'v3');
+    await bothEditor.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await bothEditor.waitFor({ state: 'detached' });
+    await both.clock.fastForward(60_000);
+    await bothInner.locator('#version').filter({ hasText: 'v4' }).waitFor();
+    assert.equal(await marks(), 0);
+
+    // Unpin and re-pin keep the annotations readable in both the pinned and the unpinned view.
+    await bothDialog.locator('.viewer-actions .pin-toggle').click();
+    await bothFrame.waitForFunction(() => document.querySelector('.viewer-refresh')!.hasAttribute('hidden'));
+    assert.equal((await pinRecords()).length, 0);
+    assert.equal((await annotationKeys()).length, 1);
+    assert.equal(await bothPanel.locator('.annotation-item').count(), 1);
+    await bothDialog.locator('.viewer-actions .pin-toggle').click();
+    await bothFrame.waitForFunction(() => !document.querySelector('.viewer-refresh')!.hasAttribute('hidden'));
+    const [repinned] = await pinRecords();
+    assert.equal(repinned.artifactId, 'a'.repeat(64));
+    assert.equal(await bothPanel.locator('.annotation-item').count(), 1);
+    assert.equal(await bothPanel.getByText('Ancre introuvable dans cette version.', { exact: true }).count(), 1);
+
+    // No pin or annotation action sent model content.
+    const bothCalls = await both.evaluate(() => (window as any).calls);
+    for (const forbidden of ['prompt', 'send', 'compose', 'attach']) assert.equal(bothCalls.includes(forbidden), false);
+    assert.deepEqual(bothErrors, []);
+  } finally { await both.close(); }
 
   // A failed preference write is retried once and reported instead of silently lost.
   const faultPage = await browser.newPage();
@@ -963,7 +1235,7 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, anchored annotation create/edit/delete, painted marks, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, anchored annotation create/edit/delete, painted marks, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved scroll and zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);

@@ -50,6 +50,21 @@ provenance chip to the current draft; it never sends a message. Opening that chi
 reopens the viewer on the anchor. If a later version no longer contains the
 quoted text, the comment stays stored and is labelled as an anchor not found in
 this version.
+## Pin a resource
+
+**Pin** on a card, in the detail view or in the viewer keeps an artifact in view
+under a local identity assigned at pin time. Pinned artifacts stay listed in a
+**Pinned** strip above the gallery, outside the current filters, and the pin
+survives panel reloads. Unpinning removes only the pin.
+
+A pinned artifact re-reads its source when opened and when you choose **Refresh
+source** in the viewer; while the viewer is visible it also refreshes every
+60 seconds. Periodic refresh pauses while the panel is hidden and can be turned
+off in Settings. The viewer shows the time of the last refresh. A file is re-read
+from its source; an immutable page is re-resolved only as the newest render with
+the exact pinned title in the pin's scope. The frame keeps its scroll position and
+the parent's zoom, and it is replaced in one step. An unavailable source is
+labelled explicitly; the previous frame stays and nothing is substituted.
 
 ## When you change conversation
 

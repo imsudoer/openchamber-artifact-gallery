@@ -57,6 +57,26 @@ format. Its latest toggle, scope and type filter persist in instance storage und
 `viewer-state`. A failed `/preview` replaces the stage with an explicit
 unavailable state; earlier resource bytes are never reused.
 
+### Pinned resources
+
+**Pin** is available on cards, in the detail view and in the viewer. A pin stores
+one small validated value under its own `pin:<uuid>` key with a random identity
+assigned at pin time, the referenced `artifactId` and, for files and rendered
+pages, the resource-resolution data (normalized path, or exact title plus scope).
+Pins are capped at 200 with an explicit refusal instead of silent eviction, and
+the pinned strip resolves each artifact through `/item`. Periodic refresh is a
+local preference under `pin-refresh`; it defaults on.
+
+A pinned artifact refreshes at open, on demand and every 60 seconds while the
+viewer is visible, through the existing `/preview` and `/index` reads and the
+existing display path, so a frame-load hook runs on every replacement. Refresh is
+suspended while the panel is hidden, while the preference is off and while an
+element marked `data-annotation-editor="true"` is open. Scroll is captured and
+restored through the vendored eval bridge; a bridge failure degrades to no scroll
+restore. The frame is replaced by one `srcdoc` assignment. A failed read leaves the
+previous frame and an explicit unavailable notice; nothing is substituted. No pin
+or refresh action sends a message or writes outside this instance.
+
 ## Reusing an artifact
 
 **Add to message** uses `host.attach` to add a provenance reference to the current

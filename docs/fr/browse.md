@@ -53,6 +53,24 @@ référence** ajoute une puce de provenance au brouillon courant ; rien n’est
 envoyé. Ouvrir cette puce rouvre le visualiseur sur l’ancre. Si une version
 ultérieure ne contient plus le texte cité, le commentaire reste stocké et porte
 la mention d’ancre introuvable dans cette version.
+## Épingler une ressource
+
+**Épingler** sur une carte, dans la vue détaillée ou dans le visualiseur garde un
+artefact en vue sous une identité locale attribuée à l’épinglage. Les artefacts
+épinglés restent listés dans une bande **Épinglés** au-dessus de la galerie, hors
+des filtres en cours, et l’épingle survit au rechargement du panneau. Désépingler
+ne retire que l’épingle.
+
+Une ressource épinglée relit sa source à l’ouverture et quand tu choisis
+**Rafraîchir la source** dans le visualiseur ; tant que le visualiseur est visible,
+elle se rafraîchit aussi toutes les 60 secondes. Le rafraîchissement périodique est
+suspendu quand le panneau est masqué et se désactive dans les réglages. Le
+visualiseur affiche l’heure du dernier rafraîchissement. Un fichier est relu depuis
+sa source ; une page immuable n’est re-résolue que comme le rendu le plus récent
+portant le titre exact épinglé dans la portée de l’épingle. Le cadre conserve sa
+position de défilement et le zoom du parent, et il est remplacé en une seule fois.
+Une source indisponible est signalée explicitement ; le cadre précédent reste
+affiché et rien n’est substitué.
 
 ## Changer de conversation
 

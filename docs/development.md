@@ -21,6 +21,7 @@ bun run build
 - `src/service.ts`: authenticated host-managed HTTP service.
 - `src/panel.ts`, `panel/styles.css`: SDK UI, navigation and bounded loading.
 - `src/locale.ts`: French/English UI strings and locale preference.
+- `src/pins.ts`: pinned-resource identity, bounded local pin storage and refresh policy.
 - `src/preview.ts`, `vendor/`: pinned native renderer and sandbox adapter.
 - `assets/`: licensed Geist Sans fonts, embedded at build time.
 - `docs/`: bilingual VitePress website, guides and synthetic screenshots.
