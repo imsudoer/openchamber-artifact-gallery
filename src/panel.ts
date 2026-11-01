@@ -340,7 +340,7 @@ function followContext() {
   clearTimeout(contextTimer); contextTimer = setTimeout(() => void loadIndex(), 0);
 }
 document.addEventListener('visibilitychange', () => { if (!mounted) return; scheduleThumbnails(); schedulePinRefresh(); if (document.visibilityState === 'visible') void refresh(); else clearTimeout(timer); });
-window.addEventListener('pagehide', () => { disposed = true; projectIcons.clear(); clearTimeout(cacheTimer); clearTimeout(timer); clearTimeout(searchTimer); clearTimeout(contextTimer); clearThumbnails(); host.dispose(); });
+window.addEventListener('pagehide', () => { disposed = true; projectIcons.clear(); clearTimeout(cacheTimer); clearTimeout(timer); clearTimeout(searchTimer); clearTimeout(contextTimer); clearTimeout(viewerRefreshTimer); clearThumbnails(); host.dispose(); });
 
 const frameSizes = new ResizeObserver(entries => { for (const entry of entries) { const frame = entry.target.querySelector<HTMLIFrameElement>('.thumbnail-frame'); if (frame) frame.style.transform = `scale(${entry.contentRect.width / 720})`; } });
 const observer = new IntersectionObserver(entries => { for (const entry of entries) (entry.target as HTMLElement).dataset.visible = String(entry.isIntersecting); scheduleThumbnails(); });
