@@ -135,7 +135,13 @@ async function togglePin(item: Item, control: HTMLButtonElement) {
     // The open viewer already re-read this source, so pinning it now has a truthful refresh date.
     if (viewerSelected?.id === item.id) { if (!existing) viewerLastRefresh = Date.now(); updateViewerChrome(item); }
     transferStatus.textContent = t(existing ? 'Épingle retirée.' : 'Artefact épinglé.');
-  } catch (error) { report(error); }
+  } catch (error) { reportPin(error); }
+}
+/** A refusal raised from the modal viewer must be visible in the viewer, not behind it. */
+function reportPin(error: unknown) {
+  const message = t(error instanceof Error ? error.message : 'Connexion indisponible.');
+  if (dialog.open && dialog.classList.contains('viewer-dialog')) viewerActionError.textContent = message;
+  else report(error);
 }
 function pinToggle(item: Item) {
   const pinned = Boolean(pinnedPin(item.id));
