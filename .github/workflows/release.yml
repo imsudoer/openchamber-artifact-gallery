@@ -42,6 +42,7 @@ jobs:
           archive="$RUNNER_TEMP/openchamber-artifact-gallery-${GITHUB_REF_NAME#v}.tar.gz"
           checksum="$archive.sha256"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
             gh release upload "$GITHUB_REF_NAME" "$archive" "$checksum" --clobber
           else
             gh release create "$GITHUB_REF_NAME" "$archive" "$checksum" \
