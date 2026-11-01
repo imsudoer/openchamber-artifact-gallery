@@ -71,6 +71,8 @@ const server = http.createServer(async (req, res) => {
       return reply(res, 202, { status: library.status });
     }
     if (req.method === 'GET' && url.pathname === '/preview' && /^[a-f0-9]{64}$/.test(url.searchParams.get('id') ?? '')) return reply(res, 200, await library.preview(url.searchParams.get('id')!));
+    if (req.method === 'GET' && url.pathname === '/copy' && /^[a-f0-9]{64}$/.test(url.searchParams.get('id') ?? '')) return reply(res, 200, await library.copy(url.searchParams.get('id')!));
+    if (req.method === 'POST' && url.pathname === '/download' && /^[a-f0-9]{64}$/.test(url.searchParams.get('id') ?? '')) { req.resume(); return reply(res, 200, await library.download(url.searchParams.get('id')!)); }
     if (req.method === 'GET' && url.pathname === '/resource' && /^[a-f0-9-]{36}$/.test(url.searchParams.get('key') ?? '')) return reply(res, 200, library.resource(url.searchParams.get('key')!, Number(url.searchParams.get('offset') ?? 0)));
     reply(res, 404, { error: 'Requête inconnue.' });
   } catch (error) {

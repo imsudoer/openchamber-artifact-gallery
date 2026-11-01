@@ -1,7 +1,7 @@
 // Run after build with PLAYWRIGHT_PATH and CHROMIUM_PATH pointing to existing installations.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { guestFramePolicy } from '@openchamber/sdk';
 import { Library } from '../src/library';
 import { ICON_BYTES } from '../src/project-icon';
@@ -11,6 +11,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_PATH!);
 const root = join(import.meta.dir, '..');
 const output = process.env.GALLERY_TEST_OUTPUT!;
 assert(output, 'GALLERY_TEST_OUTPUT required'); await mkdir(output, { recursive: true });
+const downloads = join(output, 'downloads'); await mkdir(downloads, { recursive: true });
 const items = [
   { id: 'a'.repeat(64), title: 'Carte des services', kind: 'page', format: 'HTML', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Dessiner le réseau', sessionId: 'ses_demo', messageId: 'msg_page', directory: '/fixture', createdAt: 1, origin: 'render.page' },
   { id: 'b'.repeat(64), title: 'Budget.csv', kind: 'table', format: 'CSV', projectId: 'p2', projectName: 'Maison', sessionTitle: 'Préparer le budget prévisionnel des services de la maison', sessionId: 'ses_demo2', messageId: 'msg_budget', directory: '/fixture2', path: '/fixture2/budget.csv', createdAt: 2, origin: 'Lien du message' },
@@ -27,12 +28,12 @@ for (const item of items) {
 await library.sync(projects, undefined, 'http://127.0.0.1:1234'); await library.settled();
 const html = `<h1>Réseau local</h1><div class="oc-box"><p>Accès → Services → Stockage</p><div class="oc-bar" style="--value:65%"></div></div><button id="stale">Ancienne réponse</button><script>document.body.dataset.answer=String(openchamber.answer.choice);document.getElementById('stale').onclick=async()=>{try{await openchamber.submit({choice:'b'},'b')}catch{document.getElementById('stale').textContent='Demande fermée'}};try{parent.document.body.dataset.leak='yes'}catch{document.body.dataset.isolated='yes'}</script>`;
 const shell = `<!doctype html><style>html,body{margin:0;height:100%;background:#171717}iframe{display:block;width:100%;height:100%;border:0}</style><iframe id="guest" src="/panel/index.html" sandbox="allow-scripts"></iframe><script>
-const frame=document.getElementById('guest');window.calls=[];window.payloads=[];window.storage={};Object.defineProperty(window,'preferences',{get(){return window.storage.preferences??null},set(v){window.storage.preferences=v}});window.activeSession={id:'ses_demo',title:'Fixture',busy:false};window.activeDirectory='/fixture';
+const frame=document.getElementById('guest');window.calls=[];window.payloads=[];window.storage={};window.copyOversize=false;window.clipboardFault=false;Object.defineProperty(window,'preferences',{get(){return window.storage.preferences??null},set(v){window.storage.preferences=v}});window.activeSession={id:'ses_demo',title:'Fixture',busy:false};window.activeDirectory='/fixture';
 window.switchSession=function(id,directory){window.activeSession=id?{id,title:id,busy:false}:null;window.activeDirectory=directory;frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'directory',payload:{directory}},'*');frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'session',payload:{session:window.activeSession}},'*')};
 window.theme=function(light=false){const bg=light?'#fafafa':'#171717',fg=light?'#222222':'#dedede';return {mode:light?'light':'dark',tokens:{background:bg,elevated:light?'#eeeeee':'#242424',foreground:fg,elevatedForeground:fg,muted:light?'#666666':'#aaaaaa',mutedSurface:bg,subtle:bg,border:light?'#dddddd':'#444444',hover:light?'#dddddd':'#333333',active:'#555555',selection:light?'#e2e4ee':'#333345',selectionForeground:fg,focus:'#91a1ff',primary:'#91a1ff',primaryForeground:bg,primaryText:'#91a1ff',success:'#70d58b',warning:'#edca72',error:'#dd7777',info:'#91a1ff',successText:'#70d58b',warningText:'#edca72',errorText:'#dd7777',infoText:'#91a1ff',font:'"Geist Sans", sans-serif',mono:'monospace',radius:'9px'}}};
 window.locale='fr';window.ready=function(light=false,overrides={}){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'ready',payload:{theme:{...theme(light),tokens:{...theme(light).tokens,...overrides}},locale:window.locale,directory:window.activeDirectory,session:window.activeSession,surface:'page',connection:{connected:false,account:null},settings:{},item:null}},'*')};
 window.addEventListener('message',e=>{const m=e.data;if(e.source!==frame.contentWindow||m.channel!=='openchamber.sdk'||m.type!=='storage')return;const fail=window.storageFault==='preferences'?m.payload.key==='preferences':window.storageFault==='cache'&&m.payload.key!=='preferences';if(!fail)return;e.stopImmediatePropagation();window.payloads.push({type:m.type,payload:m.payload,failed:true});frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Fixture storage failure'},'*')},true);
-window.addEventListener('message',async e=>{if(e.source!==frame.contentWindow)return;const m=e.data;if(m.channel!=='openchamber.sdk')return;if(m.type==='hello'){ready();return}window.calls.push(m.type);window.payloads.push({type:m.type,payload:m.payload,target:window.activeSession?.id});let payload={};if(m.type==='workspace-read')payload={kind:'projects',state:'ready',projects:${JSON.stringify(projects)}};else if(m.type==='storage'){const {op,key,value}=m.payload;if(op==='set')window.storage[key]=value;if(op==='delete')delete window.storage[key];payload=op==='get'?{storage:true,op,found:key in window.storage,...(key in window.storage?{value:window.storage[key]}:{})}:op==='keys'?{storage:true,op,keys:Object.keys(window.storage)}:{storage:true,op}}else if(m.type==='service-request'){const r=await fetch('/fixture-service',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(m.payload)});payload=await r.json()}frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:true,payload},'*')});</script>`;
+window.addEventListener('message',async e=>{if(e.source!==frame.contentWindow)return;const m=e.data;if(m.channel!=='openchamber.sdk')return;if(m.type==='hello'){ready();return}window.calls.push(m.type);window.payloads.push({type:m.type,payload:m.payload,target:window.activeSession?.id});let payload={};if(m.type==='workspace-read')payload={kind:'projects',state:'ready',projects:${JSON.stringify(projects)}};else if(m.type==='storage'){const {op,key,value}=m.payload;if(op==='set')window.storage[key]=value;if(op==='delete')delete window.storage[key];payload=op==='get'?{storage:true,op,found:key in window.storage,...(key in window.storage?{value:window.storage[key]}:{})}:op==='keys'?{storage:true,op,keys:Object.keys(window.storage)}:{storage:true,op}}else if(m.type==='service-request'){const r=await fetch('/fixture-service',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...m.payload,flags:{copyOversize:window.copyOversize}})});payload=await r.json()}if(m.type==='clipboard-write'&&window.clipboardFault){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Clipboard denied'},'*');return}frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:true,payload},'*')});</script>`;
 const iconModule = await Bun.build({ entrypoints: [join(root, 'src/project-icons.ts')], target: 'browser' });
 assert(iconModule.success);
 const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
@@ -48,6 +49,20 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
     else if (path.pathname === '/cache-lock') body = { acquired: true };
     else if (path.pathname === '/cache') body = request.method === 'POST' ? { ok: true } : { running: false, snapshot: library.snapshot() };
     else if (path.pathname === '/resource') body = { data: Buffer.from('Service,Mensuel\nCalcul,18').toString('base64'), next: 25, done: true };
+    else if (path.pathname === '/copy') {
+      const id = path.searchParams.get('id');
+      if (request.flags?.copyOversize) body = { mode: 'content', text: 'x'.repeat(32_001) };
+      else if ([items[0].id, items[3].id, items[4].id].includes(id!)) body = { mode: 'content', text: html };
+      else if (id === items[1].id) body = { mode: 'content', text: 'Service,Mensuel\nCalcul,18' };
+      else { status = 404; body = { error: 'Fichier source introuvable.' }; }
+    }
+    else if (path.pathname === '/download') {
+      const id = path.searchParams.get('id'), item = items.find(row => row.id === id);
+      if (item && [items[0].id, items[3].id, items[4].id].includes(item.id)) {
+        const name = `${item.title}.html`; await writeFile(join(downloads, name), html); body = { name };
+      } else if (item && item.id === items[1].id) { await writeFile(join(downloads, 'budget.csv'), 'Service,Mensuel\nCalcul,18'); body = { name: 'budget.csv' }; }
+      else { status = 404; body = { error: 'Fichier source introuvable.' }; }
+    }
     else if ([items[0].id, items[3].id, items[4].id].includes(path.searchParams.get('id')!)) body = { kind: 'page', html, answer: { choice: 'a' }, images: [], missing: [] };
     else if (path.searchParams.get('id') === items[1].id) body = { kind: 'table', resource: { key: 'fixture', size: 25, mime: 'text/plain' }, missing: [] };
     else { status = 404; body = { error: 'Fichier source introuvable.' }; }
@@ -247,6 +262,79 @@ try {
     } finally { cache.clear(); nodes.forEach(node => node.remove()); }
     if (events.slice(before).some((event: any) => event.connected !== 0)) throw Error('Revoked URL still used by a connected image');
   }, { moduleURL: server.url.origin + '/fixture-project-icons.js', bytes: ICON_BYTES });
+  const transfer = await browser.newPage({ viewport: { width: 1180, height: 800 } });
+  const transferErrors: string[] = [];
+  try {
+    transfer.on('pageerror', (error: Error) => transferErrors.push(error.message));
+    await transfer.goto(server.url.href);
+    const transferGuest = transfer.frameLocator('#guest');
+    await transferGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    const transferFrame = transfer.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    const clipboardTexts = () => transfer.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'clipboard-write').map((p: any) => p.payload.text));
+    const readDownload = (name: string) => readFile(join(downloads, name), 'utf8');
+
+    await transferFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 2);
+    await transferGuest.getByRole('button', { name: 'Copier le contenu de Carte des services', exact: true }).click();
+    await transfer.waitForFunction(() => (window as any).payloads.some((p: any) => p.type === 'clipboard-write'));
+    const pageCopy = (await clipboardTexts())[0];
+    assert.equal(pageCopy, html);
+    for (const secret of ['ses_demo', 'msg_page', 'Atelier', '/fixture', 'http://', 'createdAt']) assert(!pageCopy.includes(secret));
+    await transferGuest.getByText('Contenu copié.', { exact: true }).waitFor();
+
+    const pageDownload = transferGuest.getByRole('button', { name: 'Télécharger Carte des services', exact: true });
+    await pageDownload.click();
+    await transferGuest.getByText('Enregistré dans Téléchargements : Carte des services.html.', { exact: true }).waitFor();
+    assert.equal(await readDownload('Carte des services.html'), html);
+
+    await transferGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).click();
+    const transferDialog = transferGuest.locator('.preview-dialog');
+    await transferDialog.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
+    await transferDialog.getByRole('button', { name: 'Copier le contenu de Carte des services', exact: true }).click();
+    await transfer.waitForFunction(() => (window as any).payloads.filter((p: any) => p.type === 'clipboard-write').length === 2);
+    assert.equal((await clipboardTexts())[1], html);
+    await transferDialog.getByRole('button', { name: 'Télécharger Carte des services', exact: true }).click();
+    await transferDialog.getByText('Enregistré dans Téléchargements : Carte des services.html.', { exact: true }).waitFor();
+    assert.equal(await readDownload('Carte des services.html'), html);
+    await transferDialog.getByRole('button', { name: 'Fermer', exact: true }).click();
+
+    const beforeMissingCopy = (await clipboardTexts()).length;
+    await transferGuest.getByRole('button', { name: 'Copier le chemin de Capture absente', exact: true }).click();
+    await transferGuest.getByText('Fichier source introuvable.', { exact: true }).waitFor();
+    assert.equal((await clipboardTexts()).length, beforeMissingCopy);
+    const beforeMissingDownload = (await readdir(downloads)).length;
+    await transferGuest.getByRole('button', { name: 'Télécharger Capture absente', exact: true }).click();
+    await transferGuest.getByText('Fichier source introuvable.', { exact: true }).waitFor();
+    assert.equal((await readdir(downloads)).length, beforeMissingDownload);
+    assert(!(await readdir(downloads)).some(name => name.includes('Capture absente')));
+
+    await transferGuest.getByRole('button', { name: 'Tout', exact: true }).click();
+    await transferFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 5);
+    await transferGuest.getByRole('button', { name: 'Copier le contenu de Budget.csv', exact: true }).click();
+    await transfer.waitForFunction(() => (window as any).payloads.filter((p: any) => p.type === 'clipboard-write').length === 3);
+    assert.equal((await clipboardTexts())[2], 'Service,Mensuel\nCalcul,18');
+    await transferGuest.getByRole('button', { name: 'Télécharger Budget.csv', exact: true }).click();
+    await transferGuest.getByText('Enregistré dans Téléchargements : budget.csv.', { exact: true }).waitFor();
+    assert.equal(await readDownload('budget.csv'), 'Service,Mensuel\nCalcul,18');
+
+    await transfer.evaluate(() => { (window as any).copyOversize = true; });
+    const beforeOversize = (await clipboardTexts()).length;
+    await transferGuest.getByRole('button', { name: 'Copier le contenu de Carte des services', exact: true }).click();
+    await transferGuest.getByText('Contenu trop volumineux pour le presse-papiers (32000 caractères maximum).', { exact: true }).waitFor();
+    assert.equal((await clipboardTexts()).length, beforeOversize);
+    await transfer.evaluate(() => { (window as any).copyOversize = false; });
+
+    await transfer.evaluate(() => { (window as any).clipboardFault = true; });
+    await transferGuest.getByRole('button', { name: 'Copier le contenu de Budget.csv', exact: true }).click();
+    await transferGuest.getByText('Copie impossible : le presse-papiers a refusé le contenu.', { exact: true }).waitFor();
+    await transfer.evaluate(() => { (window as any).clipboardFault = false; });
+
+    await transfer.evaluate(() => { (window as any).locale = 'en-US'; (window as any).ready(); });
+    await transferGuest.getByRole('button', { name: 'Copy content of Carte des services', exact: true }).waitFor();
+    assert.equal(await transferGuest.getByRole('button', { name: 'Download Carte des services', exact: true }).count(), 1);
+    await transfer.evaluate(() => { (window as any).locale = 'fr'; (window as any).ready(); });
+    await transferGuest.getByRole('button', { name: 'Copier le contenu de Carte des services', exact: true }).waitFor();
+    assert.deepEqual(transferErrors, []);
+  } finally { await transfer.close(); }
   for (const fault of ['preferences', 'cache']) {
     const isolated = await browser.newPage();
     try {
@@ -282,7 +370,7 @@ try {
       }
     } finally { await isolated.close(); }
   }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal and clipboard refusal.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);

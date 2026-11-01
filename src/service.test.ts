@@ -58,12 +58,19 @@ test('compiled Node service restores chunked metadata under a shared lease witho
     expect(await readFile(legacy, 'utf8')).toBe(original);
     expect(await readdir(join(home, 'data/agent-os/gallery'))).toEqual(['index-v1.json']);
     const iconCalls: string[] = [];
+    const copyMessage = { id: 'msg_copy', type: 'assistant', time: { created: 1 }, content: [
+      { type: 'tool', id: 'call_copy', name: 'openchamber_render', state: { status: 'completed', input: { parameters: { html: '<h1>Copied</h1>' } }, metadata: { openchamber: { ok: true } } } },
+      { type: 'text', text: '[Note](note.md)' },
+    ] };
+    await writeFile(join(home, 'note.md'), 'First note');
     const host = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(req) {
       const path = new URL(req.url).pathname;
       if (path.endsWith('/icon')) { iconCalls.push(path); return new Response('icon', { headers: { 'content-type': 'image/png' } }); }
       if (path === '/api/info') return Response.json({ pid: process.pid, version: '2.2.0' });
       if (path === '/api/project') return Response.json([]);
-      if (path === '/api/session') return Response.json({ data: [], cursor: {} });
+      if (path === '/api/session') return Response.json({ data: [{ id: 'ses_copy', title: 'Copy', location: { directory: home }, time: { updated: 1 } }], cursor: {} });
+      if (path === '/api/session/ses_copy/message/msg_copy') return Response.json({ data: copyMessage });
+      if (path === '/api/session/ses_copy/message') return Response.json({ data: [copyMessage], cursor: {} });
       return Response.json({ home: home });
     } });
     try {
@@ -72,6 +79,33 @@ test('compiled Node service restores chunked metadata under a shared lease witho
       await mkdir(join(registration, '..'), { recursive: true });
       await writeFile(registration, JSON.stringify({ id: crypto.randomUUID(), pid: process.pid, version: '2.2.0', url: hostOrigin }));
       expect((await request('/sync', { projects: [project], hostOrigin })).status).toBe(202);
+      await request('/cache');
+      const index = await (await request('/index?scope=all&project=all&type=all&q=&page=1&size=12')).json();
+      const page = index.artifacts.find((artifact: any) => artifact.kind === 'page');
+      const note = index.artifacts.find((artifact: any) => artifact.path === join(home, 'note.md'));
+      expect(page).toBeDefined(); expect(note).toBeDefined();
+      expect(await (await request('/copy?id=' + page.id)).json()).toEqual({ mode: 'content', text: '<h1>Copied</h1>' });
+      expect(await (await request('/copy?id=' + note.id)).json()).toEqual({ mode: 'content', text: 'First note' });
+      await writeFile(join(home, 'note.md'), 'Second note');
+      expect(await (await request('/copy?id=' + note.id)).json()).toEqual({ mode: 'content', text: 'Second note' });
+      expect(await (await request('/download?id=' + page.id, {})).json()).toEqual({ name: 'Copied.html' });
+      const downloadedPage = await readFile(join(home, 'Downloads/Copied.html'), 'utf8');
+      expect(downloadedPage).toBe('<h1>Copied</h1>');
+      expect(downloadedPage).not.toContain('ses_copy');
+      expect(downloadedPage).not.toContain('msg_copy');
+      expect(await (await request('/download?id=' + note.id, {})).json()).toEqual({ name: 'note.md' });
+      expect(await readFile(join(home, 'Downloads/note.md'), 'utf8')).toBe('Second note');
+      expect(await (await request('/download?id=' + note.id, {})).json()).toEqual({ name: 'note (1).md' });
+      await rm(join(home, 'note.md'));
+      const missing = await request('/copy?id=' + note.id);
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toEqual({ error: 'Fichier source introuvable.' });
+      const missingDownload = await request('/download?id=' + note.id, {});
+      expect(missingDownload.status).toBe(404);
+      expect((await readdir(join(home, 'Downloads'))).sort()).toEqual(['Copied.html', 'note (1).md', 'note.md']);
+      expect((await request('/copy?id=' + 'a'.repeat(64))).status).toBe(404);
+      expect((await fetch(origin + '/copy?id=' + page.id)).status).toBe(401);
+      expect((await fetch(origin + '/download?id=' + page.id)).status).toBe(401);
       const icon = (id: string, origin: string) => request('/project-icon?' + new URLSearchParams({ id, origin, theme: 'dark' }));
       expect(await (await icon('known', 'http://localhost:1234')).json()).toBeNull();
       expect(await (await icon('unknown', hostOrigin)).json()).toBeNull();

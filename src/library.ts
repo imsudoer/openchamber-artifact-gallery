@@ -1,9 +1,11 @@
 import { Service } from '@opencode/client/service';
-import { open } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { mkdir, open, unlink } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { extractArtifacts, pageContent, previousDirectory, imageSources, pathFromSource, type Artifact } from './artifacts';
 import { boundedSnapshot, validateSnapshot, type CachedSession } from './cache';
+import { CLIPBOARD_MAX, copyPayload, numberedFilename, safeFilename, textFormats, type CopyPayload } from './transfer';
 
 type Session = CachedSession;
 type Project = { id: string; name: string; directory: string };
@@ -172,17 +174,14 @@ export class Library {
     return item;
   }
   async preview(id: string) {
-    const artifact = this.find(id), api = this.api ?? await this.connect();
-    const response = await api(`/api/session/${encodeURIComponent(artifact.sessionId)}/message/${encodeURIComponent(artifact.messageId)}`);
-    const fresh = extractArtifacts(response.data, artifact.sessionId, artifact.directory).find(a => a.id === id);
-    if (!fresh) throw new GalleryError(404, 'Cet artefact n’est plus présent dans son message source.');
+    const { fresh, part, response } = await this.fresh(id);
     if (fresh.attachment) {
       const attachment = response.data.files[fresh.position];
       const data = attachment.data.replace(/^data:[^,]*,/, '');
       if (data.length > 28 * 1024 * 1024) throw new GalleryError(413, 'Pièce jointe trop volumineuse pour cet aperçu.');
       return { kind: fresh.kind, format: fresh.format, resource: this.rememberResource(Buffer.from(data, 'base64'), attachment.mime), missing: [] };
     }
-    const part = response.data.content[fresh.position], page = pageContent(part);
+    const page = pageContent(part);
     if (page) {
       const images = [], missing = [];
       let budget = 25 * 1024 * 1024;
@@ -199,6 +198,87 @@ export class Library {
     if (!fresh.path) throw new GalleryError(404, 'Source indisponible.');
     const resource = await this.fileResource(fresh.path, fresh.kind === 'image' ? 10 * 1024 * 1024 : 20 * 1024 * 1024);
     return { kind: fresh.kind, format: fresh.format, resource, missing: [] };
+  }
+  async copy(id: string): Promise<CopyPayload> {
+    const { fresh, part } = await this.fresh(id);
+    const page = pageContent(part);
+    if (page) return this.clipboardCopy(fresh, page.html);
+    if (fresh.attachment) return copyPayload(fresh, null);
+    if (!fresh.path) throw new GalleryError(404, 'Source indisponible.');
+    if (textFormats.has(fresh.format)) return this.clipboardCopy(fresh, await this.readText(fresh.path));
+    await this.assertFile(fresh.path);
+    return copyPayload(fresh, null);
+  }
+  async download(id: string): Promise<{ name: string }> {
+    const item = this.item(id), preview = await this.preview(id);
+    const bytes = preview.kind === 'page' ? Buffer.from(preview.html, 'utf8') : this.resourceBytes(preview.resource.key);
+    if (bytes.length > 20 * 1024 * 1024) throw new GalleryError(413, 'Fichier trop volumineux pour le téléchargement.');
+    const directory = join(homedir(), 'Downloads');
+    try { await mkdir(directory, { recursive: true }); }
+    catch { throw new GalleryError(403, 'Enregistrement dans Téléchargements refusé.'); }
+    const base = safeFilename(item.title, item.path ?? null, item.format);
+    for (let index = 0; index < 100; index++) {
+      const name = numberedFilename(base, index), target = join(directory, name);
+      let handle, created = false;
+      try {
+        handle = await open(target, 'wx'); created = true;
+        let written = 0;
+        while (written < bytes.length) {
+          const count = (await handle.write(bytes, written, bytes.length - written, written)).bytesWritten;
+          if (!count) throw Error('Short write');
+          written += count;
+        }
+        return { name };
+      } catch (error: any) {
+        if (error.code === 'EEXIST') continue;
+        if (created) await unlink(target).catch(() => {});
+        throw new GalleryError(error.code === 'EACCES' || error.code === 'EPERM' ? 403 : error.code === 'ENOSPC' ? 507 : 500, error.code === 'EACCES' || error.code === 'EPERM' ? 'Enregistrement dans Téléchargements refusé.' : error.code === 'ENOSPC' ? 'Espace disque insuffisant.' : 'Enregistrement impossible.');
+      } finally { await handle?.close(); }
+    }
+    throw new GalleryError(409, 'Trop de fichiers portent déjà ce nom dans Téléchargements.');
+  }
+  private resourceBytes(key: string) {
+    const resource = this.resources.get(key);
+    if (!resource || resource.expires < Date.now()) throw new GalleryError(404, 'Aperçu expiré : ouvre-le à nouveau.');
+    return resource.bytes;
+  }
+  private async fresh(id: string) {
+    const artifact = this.find(id), api = this.api ?? await this.connect();
+    const response = await api(`/api/session/${encodeURIComponent(artifact.sessionId)}/message/${encodeURIComponent(artifact.messageId)}`);
+    const fresh = extractArtifacts(response.data, artifact.sessionId, artifact.directory).find(a => a.id === id);
+    if (!fresh) throw new GalleryError(404, 'Cet artefact n’est plus présent dans son message source.');
+    return { fresh, part: response.data.content?.[fresh.position], response };
+  }
+  private clipboardCopy(item: Artifact, text: string) {
+    if (text.length > CLIPBOARD_MAX) throw new GalleryError(413, `Contenu trop volumineux pour le presse-papiers (${CLIPBOARD_MAX} caractères maximum).`);
+    return copyPayload(item, text);
+  }
+  private async readText(path: string) {
+    let handle;
+    try {
+      handle = await open(path, 'r');
+      const stat = await handle.stat();
+      if (!stat.isFile()) throw new GalleryError(404, 'La source n’est pas un fichier.');
+      if (stat.size > CLIPBOARD_MAX * 4) throw new GalleryError(413, `Contenu trop volumineux pour le presse-papiers (${CLIPBOARD_MAX} caractères maximum).`);
+      const bytes = Buffer.alloc(stat.size);
+      let read = 0;
+      while (read < bytes.length) { const count = (await handle.read(bytes, read, bytes.length - read, read)).bytesRead; if (!count) break; read += count; }
+      try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, read)); }
+      catch { throw new GalleryError(415, 'Le fichier source n’est pas du texte UTF-8.'); }
+    } catch (error: any) {
+      if (error instanceof GalleryError) throw error;
+      throw new GalleryError(error.code === 'ENOENT' ? 404 : 403, error.code === 'ENOENT' ? 'Fichier source introuvable.' : 'Lecture du fichier source refusée.');
+    } finally { await handle?.close(); }
+  }
+  private async assertFile(path: string) {
+    let handle;
+    try {
+      handle = await open(path, 'r');
+      if (!(await handle.stat()).isFile()) throw new GalleryError(404, 'La source n’est pas un fichier.');
+    } catch (error: any) {
+      if (error instanceof GalleryError) throw error;
+      throw new GalleryError(error.code === 'ENOENT' ? 404 : 403, error.code === 'ENOENT' ? 'Fichier source introuvable.' : 'Lecture du fichier source refusée.');
+    } finally { await handle?.close(); }
   }
   private async fileResource(path: string, maximum: number) {
     let handle;
