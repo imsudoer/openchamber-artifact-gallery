@@ -25,10 +25,9 @@ Sans résultat, efface les filtres ou élargis la portée avant d’actualiser.
 
 ## Ouvrir le visualiseur plein écran
 
-Choisis **Plein écran** dans le menu d’actions d’un artefact, sur une carte ou
-dans la vue détaillée. Le visualiseur remplit le panneau, conserve le bac
-d’aperçu et les bornes de chargement, et se referme sur exactement la carte ou la
-vue détaillée d’origine.
+Choisis **Plein écran** sur la vignette d’une carte ou dans la vue détaillée. Le
+visualiseur remplit le panneau, conserve le bac d’aperçu et les bornes de
+chargement, et se referme sur exactement la carte ou la vue détaillée d’origine.
 
 L’option **Dernière version** regroupe les artefacts par ressource : les fichiers
 par chemin normalisé, les pages rendues immuables par titre exact dans la portée

@@ -26,11 +26,14 @@ les images restent en mémoire.
 
 ## Actions, icônes et clavier
 
-Chaque carte garde une action principale visible — **Ajouter au message** — et
-regroupe **Copier**, **Télécharger** et, dans la vue détaillée, **Voir la session**
-dans un unique menu de débordement. Les actions utilisent des icônes SVG au trait
-qui reprennent les couleurs de l’hôte en clair comme en sombre ; aucune image
-tramée ni emoji ne remplace un contrôle.
+Chaque carte garde **Ajouter au message** et **Épingler** visibles, ajoute
+**Copier**, **Télécharger** et **Plein écran** en actions directes, et ne garde que
+**Voir la session** dans un unique petit menu de débordement. La vue détaillée et le
+visualiseur affichent copier et télécharger en boutons icône + texte ; la vue
+détaillée expose aussi le plein écran directement. Une pastille de type compacte sur
+chaque vignette indique le format large — page, image, document ou tableau. Les
+actions utilisent des icônes SVG au trait qui reprennent les couleurs de l’hôte en
+clair comme en sombre ; aucune image tramée ni emoji ne remplace un contrôle.
 
 Tout est atteignable au clavier. `Tab` parcourt les contrôles, `Entrée` ou `Espace`
 les active, les flèches circulent dans le menu d’actions et `Échap` le referme. Le
@@ -58,8 +61,10 @@ Le site public s’ouvre en anglais indépendamment de la langue de l’applicat
 ![Réglages de la galerie dans OpenChamber](../assets/host-settings.png)
 
 Les réglages contrôlent aussi l’actualisation automatique, 12 ou 24 cartes par page
-et les aperçus. **À l’ouverture uniquement** désactive les vignettes vivantes sans
-empêcher l’aperçu détaillé.
+et les aperçus. Les préférences sont regroupées sous **Affichage**, **Mise à jour**
+et **Espaces** avec de petites icônes au trait ; les mêmes préférences et valeurs
+enregistrées restent inchangées. **À l’ouverture uniquement** désactive les vignettes
+vivantes sans empêcher l’aperçu détaillé.
 
 La galerie s’adapte aux fenêtres étroites. Ces vérifications ne qualifient pas les
 hôtes mobiles ou VS Code d’OpenChamber.

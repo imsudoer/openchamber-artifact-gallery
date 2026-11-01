@@ -25,9 +25,12 @@ Only this preference is saved; image bytes stay in memory.
 
 ## Artifact actions and keyboard
 
-Each card keeps one primary action visible — **Add to message** — and groups
-**Copy**, **Download** and (in the detail view) **View session** in a single
-overflow menu. Actions use inline line icons that inherit the host colors in light
+Each card keeps **Add to message** and **Pin** visible, adds **Copy**, **Download**
+and **Full screen** as direct icon actions, and keeps only **View session** in a
+single small overflow menu. The detail and viewer views show copy and download as
+icon-and-text buttons, and the detail view also exposes full screen directly. A
+compact type badge on each thumbnail marks the broad format — page, image, document
+or table. Actions use inline line icons that inherit the host colors in light
 and dark themes; no raster image or emoji stands in for a control.
 
 Everything is reachable from the keyboard. `Tab` moves between controls, `Enter` or
@@ -56,8 +59,10 @@ are never translated. The host's extension entry always uses the manifest label
 ![Gallery preferences inside OpenChamber](assets/host-settings.png)
 
 Gallery Settings also controls automatic refresh, 12/24 cards per page and preview
-loading. Choose **On opening only** if you want no live card thumbnails; expanded
-previews still work.
+loading. Preferences are grouped under **Display**, **Updates** and **Spaces** with
+small inline icons; the same preferences and saved values are unchanged. Choose
+**On opening only** if you want no live card thumbnails; expanded previews still
+work.
 
 The same gallery adapts to narrow windows. These viewport checks are not a claim
 of support for OpenChamber's mobile or VS Code hosts.
