@@ -29,6 +29,9 @@ and fictional projects. No private sessions are used in public screenshots.*
   Click the chip to reopen the artifact. Content is read only when requested.
 - **See the latest version.** Open an artifact full-screen, filter the newest
   resource by type and scope, and keep those viewer preferences on this instance.
+- **Comment exactly where it matters.** Anchor a local comment to selected text in
+  a page preview, or to the whole artifact when the type cannot be anchored. Add a
+  reference to the draft without sending.
 - **Keep loading bounded.** 12 or 24 cards per page, at most six active thumbnails
   and two concurrent source reads. Offscreen previews unload.
 - **Use your language.** English and French. Follow OpenChamber automatically, or

@@ -9,6 +9,9 @@ import { ProjectIcons } from './project-icons';
 import { CLIPBOARD_MAX, copyMode } from './transfer';
 import { resourceKey } from './latest';
 import { PIN_REFRESH_KEY, PIN_REFRESH_MS, pinFor, pinPreference, periodicRefreshAllowed, readPins, removePin, resolvePin, writePin, type Pin } from './pins';
+import { createPreviewFrameHost, type PreviewFrameHost } from '../vendor/previewFrameHost';
+import { htmlRenderMarksMessage, htmlRenderRevealMessage, readHtmlRenderFrameMessage } from '../vendor/htmlRender';
+import { ANNOTATION_PREFIX, COMMENT_MAX, annotationKey, annotationRefusal, annotationReference, anchorFor, readReference, validateAnnotation, type Anchor, type Annotation } from './annotations';
 
 type Item = ReturnType<Library['list']>[number];
 type Index = ReturnType<Library['index']>;
@@ -39,6 +42,13 @@ let viewerPage = 1, viewerPages = 1, viewerTotal = 0, viewerEpoch = 0, viewerSav
 let viewerTitle: HTMLElement, viewerProvenance: HTMLElement, viewerList: HTMLElement, viewerPreview: HTMLElement, viewerActions: HTMLElement, viewerStatus: HTMLElement, viewerActionStatus: HTMLElement, viewerActionError: HTMLElement, viewerPager: HTMLElement;
 let viewerRefreshButton: HTMLButtonElement, viewerRefreshStatus: HTMLElement, viewerLastRefresh = 0, viewerRefreshing = false, viewerRefreshTimer: ReturnType<typeof setTimeout>;
 let pins: Pin[] = [], pinRows = new Map<string, Item | 'missing'>(), pinRowsLoaded = false, pinRefresh = { periodic: true };
+let viewerAnnotations: HTMLElement, annotationAdd: HTMLButtonElement, annotationStatus: HTMLElement, annotationError: HTMLElement, annotationEditorSlot: HTMLElement, annotationList: HTMLElement;
+// Annotations are keyed by artifact id (ADR 0002), one instance key each; nothing here is pin state.
+let annotations: Annotation[] = [], annotationsArtifact = '', pendingSelection: { text: string; anchor?: Anchor } | null = null;
+let annotationEditor: { id?: string; kind: 'text' | 'whole'; anchor?: Anchor } | null = null;
+let focusedAnnotation = '', pendingDelete = '', resolvedAnnotations: Set<string> | null = null, pendingAnnotation: string | null = null;
+let annotationHost: PreviewFrameHost | null = null;
+let frameReady = false, pendingReveal: Anchor | null = null;
 let cacheReady = false, cacheRestored = false, cacheSaving = false, disposed = false, cacheWarning = '';
 let cacheTimer: ReturnType<typeof setTimeout>;
 
@@ -206,6 +216,7 @@ function artifactMenu(root: HTMLElement, item: Item, surface: 'card' | 'detail' 
 const closeDialog = () => dialog.close();
 dialog.addEventListener('close', () => {
   const target = returnFocus, itemId = detail?.id; returnFocus = null;
+  resetAnnotations();
   modalVersion++; activePreview = null; detail = null; viewerSelected = null; viewerReturn = null; viewerRows = []; viewerEpoch++;
   clearTimeout(viewerRefreshTimer); viewerLastRefresh = 0; viewerRefreshing = false;
   dialog.replaceChildren(); scheduleThumbnails();
@@ -315,7 +326,7 @@ function renderStatus() {
 function updateLanguage() {
   if (!setLocale(context.locale, settings.language) || !mounted) return;
   rerender(true);
-  if (dialog.open) { if (dialog.classList.contains('settings-dialog')) openSettings(); else if (dialog.classList.contains('viewer-dialog') && viewerSelected) void openViewer(viewerSelected, null, 'viewer'); else if (detail) void openDetail(detail); }
+  if (dialog.open) { if (dialog.classList.contains('settings-dialog')) openSettings(); else if (dialog.classList.contains('viewer-dialog') && viewerSelected && !annotationEditor) void openViewer(viewerSelected, null, 'viewer'); else if (detail) void openDetail(detail); }
 }
 async function refresh(force = false) {
   if (refreshing || !mounted || !cacheReady) return;
@@ -413,7 +424,22 @@ async function dataUrl(blob: Blob): Promise<string> { return new Promise((resolv
 function iframe(root: HTMLElement, html: string, title: string, expanded: boolean, answer: unknown = null) {
   const frame = document.createElement('iframe'); frame.title = title; frame.setAttribute('sandbox', 'allow-scripts'); frame.referrerPolicy = 'no-referrer'; frame.srcdoc = previewDocument(html, context, answer);
   frame.className = expanded ? 'page-frame' : 'thumbnail-frame'; if (!expanded) { frame.tabIndex = -1; frame.setAttribute('aria-hidden', 'true'); }
-  root.replaceChildren(frame); if (expanded) activePreview = frame; else { frame.style.transform = `scale(${root.clientWidth / 720})`; frameSizes.observe(root); }
+  root.replaceChildren(frame);
+  if (expanded) {
+    activePreview = frame; frameReady = false; pendingReveal = null;
+    annotationHost?.dispose(); annotationHost = null;
+    if (dialog.classList.contains('viewer-dialog')) {
+      // Every load (open, refresh, ticket 10 swap) repaints the marks of the displayed artifact.
+      annotationHost = createPreviewFrameHost({ frame, capturePage: async () => null });
+      frame.addEventListener('load', () => {
+        if (frame !== activePreview) return;
+        frameReady = true;
+        void paintAnnotations();
+        // A reference opened before the page parsed is revealed once the body exists.
+        if (pendingReveal) { postFrame(htmlRenderRevealMessage(pendingReveal)); pendingReveal = null; }
+      });
+    }
+  } else { frame.style.transform = `scale(${root.clientWidth / 720})`; frameSizes.observe(root); }
 }
 async function display(root: HTMLElement, item: Item, expanded: boolean) {
   const version = expanded ? modalVersion : generation, epoch = root.dataset.epoch;
@@ -433,6 +459,7 @@ async function display(root: HTMLElement, item: Item, expanded: boolean) {
   } else root.replaceChildren(el('p', 'source-note', t('Fichier {format} disponible. Ouvre sa session pour utiliser le lecteur natif.', { format: item.format })));
 }
 function dialogHeader(title: string) {
+  resetAnnotations();
   modalVersion++; activePreview = null; dialog.replaceChildren(); dialog.className = 'preview-dialog';
   const head = el('header', 'dialog-header'), label = el('h2', '', title); label.id = 'preview-title'; head.append(label);
   head.append(iconButton('close', t('Fermer'), closeDialog, 'icon-button dialog-close')); dialog.append(head);
@@ -545,6 +572,176 @@ function viewerUnavailable(message: string) {
   node.append(icon('alert'), el('span', '', message));
   return node;
 }
+// --- Anchored annotations (ticket 09) -------------------------------------------------
+// Text anchors come only from the vendored page bridge; every other case is an explicit
+// whole-artifact anchor. Marks are repainted after every frame load, never cached in the page.
+function annotationMark(annotation: Annotation) {
+  return { id: annotation.id, anchor: annotation.anchor!, focused: annotation.id === focusedAnnotation };
+}
+function postFrame(message: unknown) { const frame = activePreview; if (frame?.contentWindow) frame.contentWindow.postMessage(message, '*'); }
+function paintMarks() {
+  postFrame(previewThemeMessage(context));
+  postFrame(htmlRenderMarksMessage(annotations.filter(annotation => annotation.anchor).map(annotationMark)));
+}
+function resetAnnotations() {
+  annotationHost?.dispose(); annotationHost = null;
+  annotations = []; annotationsArtifact = ''; pendingSelection = null; annotationEditor = null;
+  focusedAnnotation = ''; pendingDelete = ''; resolvedAnnotations = null; frameReady = false; pendingReveal = null;
+}
+const highlightCount = "window.CSS&&CSS.highlights?(CSS.highlights.get('oc-chat-quote')?CSS.highlights.get('oc-chat-quote').size:0):null";
+/** Which anchors the page painted: the page drops unresolvable ones silently, so ask it back. */
+async function verifyAnchors() {
+  const host = annotationHost, anchored = annotations.filter(annotation => annotation.anchor);
+  if (!host || !anchored.length) { resolvedAnnotations = new Set(); return; }
+  try {
+    if (!await host.probe(1500)) { resolvedAnnotations = null; return; }
+    const painted = async () => { const value = await host.executeJavaScript(highlightCount); return typeof value === 'number' ? value : null; };
+    const total = await painted();
+    if (total === null) { resolvedAnnotations = null; return; }
+    if (total === anchored.length) { resolvedAnnotations = new Set(anchored.map(annotation => annotation.id)); return; }
+    const found = new Set<string>();
+    for (const annotation of anchored) {
+      postFrame(htmlRenderMarksMessage([annotationMark(annotation)]));
+      if (await painted() === 1) found.add(annotation.id);
+    }
+    resolvedAnnotations = found;
+    paintMarks();
+  } catch { resolvedAnnotations = null; }
+}
+async function paintAnnotations() {
+  if (!viewerAnnotations?.isConnected || !activePreview || annotationsArtifact !== viewerSelected?.id) return;
+  paintMarks();
+  await verifyAnchors();
+  renderAnnotations();
+}
+function addLabel() {
+  if (activePreview && pendingSelection?.text) return anchorFor(pendingSelection).kind === 'text' ? t('Annoter la sélection') : t('Annoter la sélection (artefact entier)');
+  return t('Annoter l’artefact entier');
+}
+function renderAnnotations() {
+  if (!viewerAnnotations?.isConnected) return;
+  annotationAdd.textContent = addLabel();
+  annotationList.replaceChildren();
+  if (!annotations.length) annotationList.append(el('li', 'source-note', t('Aucune annotation pour cet artefact.')));
+  for (const annotation of annotations) annotationList.append(annotationItem(annotation));
+}
+function annotationItem(annotation: Annotation) {
+  const item = el('li', 'annotation-item'); item.dataset.id = annotation.id;
+  item.dataset.focused = String(annotation.id === focusedAnnotation);
+  item.append(el('p', 'annotation-comment', annotation.comment));
+  item.append(el('p', 'annotation-anchor', annotation.anchor ? t('Ancre : « {text} »', { text: annotation.anchor.text }) : t('Artefact entier')));
+  if (annotation.anchor && resolvedAnnotations && !resolvedAnnotations.has(annotation.id)) item.append(el('p', 'annotation-unresolved', t('Ancre introuvable dans cette version.')));
+  item.append(el('p', 'annotation-meta', [new Date(annotation.createdAt).toLocaleString(locale), ...(annotation.editedAt ? [t('modifiée')] : [])].join(' · ')));
+  const actions = el('div', 'annotation-actions');
+  if (annotation.anchor) actions.append(button(t('Aller à l’ancre'), () => revealAnnotation(annotation), 'plain-button'));
+  actions.append(button(t('Modifier'), () => openEditor(annotation.kind, annotation.anchor, annotation), 'plain-button'));
+  const reference = button(t('Insérer une référence'), () => void insertAnnotationReference(annotation), 'plain-button');
+  reference.disabled = !context.session;
+  reference.title = context.session ? t('Ajouter au brouillon actif') : t('Ouvre une conversation pour y ajouter cette référence.');
+  actions.append(reference);
+  actions.append(button(pendingDelete === annotation.id ? t('Confirmer la suppression') : t('Supprimer'), () => void deleteAnnotation(annotation), 'plain-button annotation-delete'));
+  item.append(actions);
+  return item;
+}
+function revealAnnotation(annotation: Annotation) {
+  focusedAnnotation = annotation.id;
+  if (annotation.anchor) {
+    if (activePreview && frameReady) postFrame(htmlRenderRevealMessage(annotation.anchor));
+    else if (activePreview) pendingReveal = annotation.anchor;
+  }
+  paintMarks(); renderAnnotations();
+  annotationList.querySelector<HTMLElement>(`[data-id="${annotation.id}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+async function focusAnnotation(id: string) {
+  const annotation = annotations.find(row => row.id === id);
+  if (!annotation) { annotationStatus.textContent = t('Annotation introuvable : elle a peut-être été supprimée.'); return; }
+  revealAnnotation(annotation);
+}
+function startAnnotation() {
+  const selection = pendingSelection;
+  if (activePreview && selection?.text) {
+    const choice = anchorFor(selection);
+    openEditor(choice.kind, choice.kind === 'text' ? choice.anchor : undefined);
+  } else openEditor('whole');
+}
+function openEditor(kind: 'text' | 'whole', anchor?: Anchor, existing?: Annotation) {
+  annotationEditor = existing ? { id: existing.id, kind: existing.kind, ...(existing.anchor ? { anchor: existing.anchor } : {}) } : { kind, ...(anchor ? { anchor } : {}) };
+  annotationStatus.textContent = ''; annotationError.textContent = ''; renderEditor();
+}
+function renderEditor() {
+  annotationEditorSlot.replaceChildren();
+  const state = annotationEditor;
+  if (!state) return;
+  const existing = state.id ? annotations.find(annotation => annotation.id === state.id) : undefined;
+  const box = el('div', 'annotation-editor'); box.dataset.annotationEditor = 'true';
+  const anchorLabel = state.anchor ? t('Ancre : « {text} »', { text: state.anchor.text }) : t('Ancrage : artefact entier ({reason})', { reason: t(activePreview ? 'sélection non ancrable' : 'type non ancrable') });
+  const field = el('label', 'annotation-field'); field.append(el('span', '', t('Commentaire')));
+  const input = document.createElement('textarea'); input.className = 'annotation-input'; input.maxLength = COMMENT_MAX; input.rows = 3; input.value = existing?.comment ?? '';
+  field.append(input);
+  const actions = el('div', 'annotation-editor-actions');
+  actions.append(button(t('Enregistrer'), () => void saveAnnotation(input.value), 'plain-button annotation-save'), button(t('Annuler'), () => { annotationEditor = null; renderEditor(); }, 'plain-button'));
+  box.append(el('p', 'annotation-anchor', anchorLabel), field, actions); annotationEditorSlot.append(box); input.focus();
+}
+async function saveAnnotation(value: string) {
+  const state = annotationEditor, item = viewerSelected;
+  if (!state || !item) return;
+  const comment = value.trim();
+  if (!comment) { annotationError.textContent = t('Le commentaire ne peut pas être vide.'); return; }
+  const existing = state.id ? annotations.find(annotation => annotation.id === state.id) : undefined;
+  if (state.id && !existing) { annotationError.textContent = t('Annotation introuvable : elle a peut-être été supprimée.'); return; }
+  if (!existing) {
+    try {
+      const refusal = annotationRefusal((await host.storage.keys()).filter(key => key.startsWith(ANNOTATION_PREFIX)).length);
+      if (refusal) { annotationError.textContent = t(refusal); return; }
+    } catch { annotationError.textContent = t('Annotations indisponibles : stockage local en erreur.'); return; }
+  }
+  const next = validateAnnotation({ id: existing?.id ?? crypto.randomUUID(), artifactId: item.id, kind: state.kind, ...(state.anchor ? { anchor: state.anchor } : {}), comment, createdAt: existing?.createdAt ?? Date.now(), ...(existing ? { editedAt: Date.now() } : {}) });
+  if (!next) { annotationError.textContent = t('Annotation invalide : rien n’a été enregistré.'); return; }
+  annotationError.textContent = '';
+  try { await host.storage.set(annotationKey(next.id), next); }
+  catch { annotationError.textContent = t('Annotation non enregistrée : réessaie.'); return; }
+  annotationEditor = null; renderEditor();
+  annotationStatus.textContent = t(existing ? 'Annotation modifiée.' : 'Annotation ajoutée.');
+  await loadAnnotations(item); void paintAnnotations();
+}
+async function deleteAnnotation(annotation: Annotation) {
+  if (pendingDelete !== annotation.id) { pendingDelete = annotation.id; renderAnnotations(); return; }
+  pendingDelete = '';
+  try { await host.storage.delete(annotationKey(annotation.id)); }
+  catch { annotationError.textContent = t('Suppression impossible : réessaie.'); return; }
+  if (annotationEditor?.id === annotation.id) { annotationEditor = null; renderEditor(); }
+  if (focusedAnnotation === annotation.id) focusedAnnotation = '';
+  annotationStatus.textContent = t('Annotation supprimée.');
+  if (viewerSelected) await loadAnnotations(viewerSelected);
+  void paintAnnotations();
+}
+async function loadAnnotations(item: Item) {
+  const epoch = modalVersion;
+  try {
+    const keys = (await host.storage.keys()).filter(key => key.startsWith(ANNOTATION_PREFIX));
+    let unreadable = false;
+    const rows = await Promise.all(keys.map(key => host.storage.get(key).catch(() => { unreadable = true; return undefined; })));
+    if (epoch !== modalVersion || viewerSelected?.id !== item.id) return;
+    annotations = rows.map(validateAnnotation).filter((row): row is Annotation => !!row && row.artifactId === item.id).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    annotationsArtifact = item.id;
+    annotationError.textContent = unreadable ? t('Annotations partiellement illisibles : stockage local en erreur.') : '';
+  } catch {
+    if (epoch !== modalVersion) return;
+    annotations = []; annotationsArtifact = item.id;
+    annotationError.textContent = t('Annotations indisponibles : stockage local en erreur.');
+  }
+  renderAnnotations();
+}
+async function insertAnnotationReference(annotation: Annotation) {
+  const item = viewerSelected;
+  if (!context.session || !item) return;
+  const url = new URL(sourceUrl(item)); url.searchParams.set('annotation', annotation.id);
+  const request = annotationReference(annotation, { artifactId: item.id, sessionId: item.sessionId, messageId: item.messageId, title: spaceName(item), artifactTitle: item.title, url: url.href, text: referenceText(item) });
+  if (!request) { annotationError.textContent = t('Référence trop volumineuse pour le brouillon : rien n’a été ajouté.'); return; }
+  annotationError.textContent = '';
+  try { await host.attach(request); annotationStatus.textContent = t('Référence ajoutée au brouillon.'); }
+  catch { annotationError.textContent = t('Ajout impossible : le brouillon a refusé la référence.'); }
+}
 function renderViewerList() {
   viewerList.replaceChildren(el('h3', '', t('Ressources')));
   for (const row of viewerRows) {
@@ -577,6 +774,8 @@ function updateViewerChrome(item: Item) {
 const refreshTime = () => new Date(viewerLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 async function selectViewer(item: Item) {
   viewerSelected = item; viewerLastRefresh = 0;
+  annotations = []; annotationsArtifact = ''; pendingSelection = null; annotationEditor = null;
+  focusedAnnotation = ''; pendingDelete = ''; resolvedAnnotations = null;
   const version = ++modalVersion; activePreview = null;
   viewerActionStatus.textContent = ''; viewerActionError.textContent = '';
   updateViewerChrome(item);
@@ -592,15 +791,19 @@ async function selectViewer(item: Item) {
     activePreview = null;
     viewerPreview.replaceChildren(viewerUnavailable(t(error instanceof Error ? error.message : 'Source indisponible.')));
   }
+  // Annotations stay readable even when the source is gone.
+  await loadAnnotations(item);
+  void paintAnnotations();
 }
-async function loadViewer(preferred?: Item) {
+async function loadViewer(preferred?: Item, exact = false) {
   const epoch = ++viewerEpoch;
   viewerStatus.textContent = t('Chargement des dernières versions…');
   try {
     const next: Index = await request('/index?' + viewerParams());
     if (epoch !== viewerEpoch) return;
     viewerRows = next.artifacts ?? []; viewerPage = next.page; viewerPages = next.pages; viewerTotal = next.total;
-    const resolved = preferred ? viewerRows.find(row => resourceKey(row) === resourceKey(preferred)) ?? await latestVersion(preferred, epoch) : null;
+    // Reopening an annotation reference must land on the exact artifact the annotation belongs to.
+    const resolved = preferred ? exact ? viewerRows.find(row => row.id === preferred.id) ?? preferred : viewerRows.find(row => resourceKey(row) === resourceKey(preferred)) ?? await latestVersion(preferred, epoch) : null;
     if (epoch !== viewerEpoch) return;
     const selected = preferred ? resolved ?? preferred : viewerSelected ? viewerRows.find(row => row.id === viewerSelected!.id) ?? viewerRows.find(row => resourceKey(row) === resourceKey(viewerSelected!)) : undefined;
     renderViewerList();
@@ -614,9 +817,10 @@ async function loadViewer(preferred?: Item) {
     viewerStatus.textContent = '';
   }
 }
-async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'card' | 'detail' | 'viewer') {
+async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'card' | 'detail' | 'viewer', exact = false) {
   if (surface !== 'viewer') viewerReturn = surface === 'detail' ? item : null;
   const wasOpen = dialog.open;
+  resetAnnotations();
   modalVersion++; activePreview = null; dialog.replaceChildren(); dialog.className = 'preview-dialog viewer-dialog';
   const head = el('header', 'viewer-header'), heading = el('div', 'viewer-heading');
   viewerTitle = el('h2', '', item.title); viewerTitle.id = 'preview-title';
@@ -645,12 +849,21 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   viewerActions = el('div', 'viewer-actions');
   viewerActionStatus = el('p', 'transfer-status'); viewerActionStatus.setAttribute('role', 'status'); viewerActionStatus.setAttribute('aria-atomic', 'true');
   viewerActionError = el('p', 'error'); viewerActionError.setAttribute('role', 'alert'); viewerActionError.setAttribute('aria-atomic', 'true');
+  viewerAnnotations = el('section', 'viewer-annotations'); viewerAnnotations.setAttribute('aria-label', t('Annotations'));
+  const annotationsHead = el('header', 'annotations-head');
+  annotationAdd = button('', startAnnotation, 'plain-button annotation-add'); annotationAdd.dataset.focus = 'viewer:annotate';
+  annotationsHead.append(el('h3', '', t('Annotations')), annotationAdd);
+  annotationStatus = el('p', 'transfer-status'); annotationStatus.setAttribute('role', 'status'); annotationStatus.setAttribute('aria-live', 'polite'); annotationStatus.setAttribute('aria-atomic', 'true');
+  annotationError = el('p', 'error'); annotationError.setAttribute('role', 'alert'); annotationError.setAttribute('aria-atomic', 'true');
+  annotationEditorSlot = el('div', 'annotation-editor-slot');
+  annotationList = el('ol', 'annotation-list'); annotationList.setAttribute('aria-label', t('Annotations'));
+  viewerAnnotations.append(annotationsHead, annotationStatus, annotationError, annotationEditorSlot, annotationList);
   viewerPager = el('div', 'viewer-pager');
-  const stage = el('div', 'viewer-stage'); stage.append(viewerPreview, viewerActions, viewerActionStatus, viewerActionError);
+  const stage = el('div', 'viewer-stage'); stage.append(viewerPreview, viewerActions, viewerActionStatus, viewerActionError, viewerAnnotations);
   const body = el('div', 'viewer-body'); body.append(viewerList, stage);
   dialog.append(head, toolbar, body, viewerPager); showDialog();
   if (!wasOpen) returnFocus = trigger ?? returnFocus;
-  await loadViewer(item);
+  await loadViewer(item, exact);
 }
 async function closeViewer() {
   const restore = viewerReturn; viewerReturn = null; viewerEpoch++; viewerRows = []; viewerSelected = null;
@@ -719,16 +932,30 @@ function savePinPreference() {
 }
 async function openPendingItem() {
   if (!mounted || !pendingItem) return;
-  const id = pendingItem; pendingItem = null; const epoch = viewEpoch;
-  try { const item = await request('/item?id=' + id); if (epoch === viewEpoch) await openDetail(item); }
-  catch (error) { report(error); }
+  const id = pendingItem, annotationId = pendingAnnotation; pendingItem = null; pendingAnnotation = null; const epoch = viewEpoch;
+  try {
+    const item = await request('/item?id=' + id);
+    if (epoch !== viewEpoch) return;
+    // Old chips (artifactId only) keep opening the detail view; annotation chips reopen the viewer on the anchor.
+    if (!annotationId) { await openDetail(item); return; }
+    await openViewer(item, null, 'viewer', true);
+    await focusAnnotation(annotationId);
+  } catch (error) { report(error); }
 }
 host.onItem(item => {
-  const data = item && 'data' in item ? item.data : null;
-  if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.artifactId !== 'string' || !/^[a-f0-9]{64}$/.test(data.artifactId)) return;
-  pendingItem = data.artifactId; void openPendingItem();
+  const reference = readReference(item && 'data' in item ? item.data : null);
+  if (!reference) return;
+  pendingItem = reference.artifactId; pendingAnnotation = reference.annotationId ?? null; void openPendingItem();
 });
-window.addEventListener('message', event => { if (activePreview && event.source === activePreview.contentWindow && event.data?.type === 'openchamber:html-render:open-link' && typeof event.data.url === 'string' && /^https?:\/\//.test(event.data.url)) void host.openUrl(event.data.url).catch(report); });
+window.addEventListener('message', event => {
+  if (!activePreview || event.source !== activePreview.contentWindow) return;
+  const message = readHtmlRenderFrameMessage(event);
+  if (!message) return;
+  if (message.kind === 'open-link') void host.openUrl(message.url).catch(report);
+  else if (message.kind === 'selection') { pendingSelection = message.text ? { text: message.text, ...(message.anchor ? { anchor: message.anchor } : {}) } : null; renderAnnotations(); }
+  else if (message.kind === 'selection-escape') { pendingSelection = null; renderAnnotations(); }
+  else if (message.kind === 'mark-click' && message.id) void focusAnnotation(message.id);
+});
 host.onSession(session => { if (!context) return; const changed = context.session?.id !== session?.id; context = { ...context, session }; if (changed) followContext(); else rerender(); });
 host.onDirectory(directory => { if (!context || context.directory === directory) return; context = { ...context, directory }; followContext(); });
 host.onReady(ready => {

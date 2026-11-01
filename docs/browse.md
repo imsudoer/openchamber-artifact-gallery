@@ -37,6 +37,19 @@ conversation and origin identify the version you are reading. Viewer filters and
 the latest toggle persist on this OpenChamber instance. A missing or moved source
 is shown as unavailable; the viewer never substitutes an earlier preview.
 
+## Comment on an artifact
+
+In the viewer, select text in an HTML page preview and choose **Annotate selection**
+to anchor a local comment to that exact passage. Other artifact types, and
+selections the page cannot measure, get an explicit **whole artifact** anchor
+instead of an approximate one. Comments can be edited or deleted from the list.
+
+Annotations stay on this OpenChamber instance, are keyed to the artifact and
+remain readable when its source disappears. **Insert a reference** adds a
+provenance chip to the current draft; it never sends a message. Opening that chip
+reopens the viewer on the anchor. If a later version no longer contains the
+quoted text, the comment stays stored and is labelled as an anchor not found in
+this version.
 ## Pin a resource
 
 **Pin** on a card, in the detail view or in the viewer keeps an artifact in view
