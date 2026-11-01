@@ -91,7 +91,7 @@ Node service, authentication and route validation; it does not scan real session
 - **Compatibility**: baseline and candidate host checks on pushes, pull requests,
   daily and on demand; see [coverage and failure handling](compatibility.md).
 - **Pages**: builds VitePress from `main` and deploys `docs/.vitepress/dist` to GitHub Pages.
-  Internal planning under `docs/specs/` is excluded from the site.
+  Internal planning under `docs/specs/` and `docs/adr/` is excluded from the site.
 - **Release pull requests**: `release-please.yml` runs on `develop`, skips tagging
   and opens or updates the release pull request. A guard skips pushes whose only
   commits are `docs`, `chore`, `test`, `ci` or `build`, and skips a version that is
@@ -124,9 +124,9 @@ The dry-run reads Git and repository files only. It reports whether a release is
 pending or already prepared on the current branch, the SemVer bump, the tag, the
 release branch and the changelog entry. `--check` also validates the
 release-please configuration, the workflow wiring, the single version source and
-the `docs/specs/**` site exclusion. It creates no tag, branch, commit, pull
-request or release and needs no token. Run it on the release branch before
-merging to `main`; `git status` must stay unchanged.
+the `docs/specs/**` and `docs/adr/**` site exclusion. It creates no tag, branch,
+commit, pull request or release and needs no token. Run it on the release branch
+before merging to `main`; `git status` must stay unchanged.
 
 These checks are local and static. They do not call the GitHub API, create a pull
 request or observe a live release; the first real release remains the integration
