@@ -3,6 +3,8 @@ import type { Artifact } from './artifacts';
 
 /** The host clipboard rejects longer text; fail explicitly instead of truncating. */
 export const CLIPBOARD_MAX = 32_000;
+/** One locale key for every clipboard guard: the panel interpolates the same count. */
+export const CLIPBOARD_OVERSIZE = 'Contenu trop volumineux pour le presse-papiers ({count} caractères maximum).';
 export const textFormats = new Set(['MD', 'TXT', 'CSV', 'TSV', 'HTML', 'HTM']);
 export type CopyMode = 'content' | 'path' | 'reference';
 export type CopyPayload = { mode: CopyMode; text: string };

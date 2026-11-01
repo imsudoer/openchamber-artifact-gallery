@@ -53,7 +53,7 @@ export function validateAnnotation(value: unknown): Annotation | null {
 
 /** The explicit refusal at the store cap, or null while one more annotation fits. */
 export function annotationRefusal(count: number): string | null {
-  return count < ANNOTATION_MAX ? null : `Limite de ${ANNOTATION_MAX} annotations atteinte : supprime une annotation avant d’en ajouter une.`;
+  return count < ANNOTATION_MAX ? null : 'Limite de {count} annotations atteinte : supprime une annotation avant d’en ajouter une.';
 }
 
 /**

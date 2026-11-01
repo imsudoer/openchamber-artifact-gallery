@@ -4,9 +4,10 @@ import {
   pinsFrom, readPins, removePin, resolvePin, validatePin, writePin, type Pin,
 } from './pins';
 
-const row = (id: string, data: Partial<{ title: string; kind: string; origin: string; path: string; attachment: boolean; createdAt: number }> = {}) => ({
+const row = (id: string, data: Partial<{ title: string; kind: string; origin: string; path: string; attachment: boolean; createdAt: number; sessionId: string; projectId: string }> = {}) => ({
   id, title: data.title ?? id, kind: data.kind ?? 'document', origin: data.origin ?? 'Lien du message',
   ...(data.path ? { path: data.path } : {}), ...(data.attachment ? { attachment: true } : {}), createdAt: data.createdAt ?? 1,
+  ...(data.sessionId ? { sessionId: data.sessionId } : {}), ...(data.projectId ? { projectId: data.projectId } : {}),
 });
 const pin = (overrides: Partial<Pin> = {}): Pin => ({ pinId: '0b7f6e2c-1f0a-4c1a-9f3e-2b1d4c5e6f70', artifactId: 'a'.repeat(64), createdAt: 1, ...overrides });
 const fakeStorage = (entries: Record<string, unknown> = {}) => {
@@ -29,10 +30,12 @@ test('a pin carries a random local identity and the artifact it references', () 
   expect(validatePin(first)).toEqual(first);
 });
 
-test('resource resolution data follows the kind: normalized path, exact page title, nothing for attachments', () => {
-  expect(pinFor(row('a'.repeat(64), { path: '/one/report.md/' }), 'space', pin().pinId, 1).resourceKey).toEqual({ kind: 'path', value: '/one/report.md', scope: 'space' });
-  expect(pinFor(row('a'.repeat(64), { kind: 'page', origin: 'render.page', title: 'Carte  des services ' }), 'all', pin().pinId, 1).resourceKey).toEqual({ kind: 'title', value: 'Carte des services', scope: 'all' });
-  expect(pinFor(row('a'.repeat(64), { kind: 'image', attachment: true }), 'session', pin().pinId, 1).resourceKey).toBeUndefined();
+test('resource resolution data follows the kind and carries the scope anchor', () => {
+  expect(pinFor(row('a'.repeat(64), { path: '/one/report.md/', projectId: 'p1' }), 'space', pin().pinId, 1).resourceKey).toEqual({ kind: 'path', value: '/one/report.md', scope: 'space', projectId: 'p1' });
+  expect(pinFor(row('a'.repeat(64), { kind: 'page', origin: 'render.page', title: 'Carte  des services ', sessionId: 'ses_a' }), 'session', pin().pinId, 1).resourceKey).toEqual({ kind: 'title', value: 'Carte des services', scope: 'session', sessionId: 'ses_a' });
+  expect(pinFor(row('a'.repeat(64), { kind: 'image', attachment: true, sessionId: 'ses_a' }), 'session', pin().pinId, 1).resourceKey).toBeUndefined();
+  // Without the anchor the pin falls back to the artifact identity instead of matching across scopes.
+  expect(pinFor(row('a'.repeat(64), { path: '/one/report.md' }), 'session', pin().pinId, 1).resourceKey).toBeUndefined();
 });
 
 test('stored pins are validated strictly and foreign or corrupt entries are ignored', () => {
@@ -44,6 +47,8 @@ test('stored pins are validated strictly and foreign or corrupt entries are igno
   expect(() => validatePin({ ...valid, resourceKey: { kind: 'hash', value: 'x', scope: 'all' } })).toThrow();
   expect(() => validatePin({ ...valid, resourceKey: { kind: 'title', value: 'x'.repeat(5000), scope: 'all' } })).toThrow();
   expect(() => validatePin({ ...valid, resourceKey: { kind: 'path', value: '/one', scope: 'world' } })).toThrow();
+  expect(() => validatePin({ ...valid, resourceKey: { kind: 'title', value: 'x', scope: 'session' } })).toThrow();
+  expect(() => validatePin({ ...valid, resourceKey: { kind: 'path', value: '/one', scope: 'space' } })).toThrow();
   expect(pinKey(valid.pinId)).toBe(PIN_PREFIX + valid.pinId);
   const entries = [[pinKey(valid.pinId), valid], ['annotation:abc', { id: 'abc' }], [pinKey('33333333-3333-4333-8333-333333333333'), { pinId: 'broken' }]] as const;
   expect(pinsFrom(entries).map(entry => entry.pinId)).toEqual([valid.pinId]);
@@ -70,34 +75,47 @@ test('corrupt stored pins are skipped instead of breaking the whole list', async
   expect((await readPins(storage)).map(entry => entry.pinId)).toEqual([good.pinId]);
 });
 
-test('a page pin re-resolves only the newest render with the exact title in scope', () => {
-  const target = pin({ resourceKey: { kind: 'title', value: 'Carte des services', scope: 'space' } });
+test('a page pin re-resolves only the newest exact title in its own session or project', () => {
+  const target = pin({ resourceKey: { kind: 'title', value: 'Carte des services', scope: 'session', sessionId: 'ses_a' } });
   const rows = [
-    row('a'.repeat(64), { kind: 'page', origin: 'render.page', title: 'Carte des services', createdAt: 1 }),
-    row('b'.repeat(64), { kind: 'page', origin: 'render.page', title: 'Carte  des services', createdAt: 9 }),
-    row('c'.repeat(64), { kind: 'page', origin: 'render.page', title: 'carte des services', createdAt: 20 }),
-    row('d'.repeat(64), { kind: 'page', origin: 'Lien du message', title: 'Carte des services', createdAt: 30 }),
+    row('a'.repeat(64), { kind: 'page', origin: 'render.page', title: 'Carte des services', sessionId: 'ses_a', createdAt: 1 }),
+    row('b'.repeat(64), { kind: 'page', origin: 'render.page', title: 'Carte  des services', sessionId: 'ses_b', createdAt: 9 }),
+    row('c'.repeat(64), { kind: 'page', origin: 'render.page', title: 'Carte des services', sessionId: 'ses_a', createdAt: 20 }),
+    row('d'.repeat(64), { kind: 'page', origin: 'Lien du message', title: 'Carte des services', sessionId: 'ses_a', createdAt: 30 }),
   ];
-  expect(resolvePin(target, rows)?.id).toBe('b'.repeat(64));
+  expect(resolvePin(target, rows)?.id).toBe('c'.repeat(64));
   expect(resolvePin(target, rows.slice(0, 1))?.id).toBe('a'.repeat(64));
-  expect(resolvePin(target, rows.slice(2))).toBeNull();
+  expect(resolvePin(target, rows.slice(1, 2))).toBeNull();
+  expect(resolvePin(pin({ resourceKey: { kind: 'title', value: 'Carte des services', scope: 'space', projectId: 'p1' } }), [
+    row('e'.repeat(64), { kind: 'page', origin: 'render.page', title: 'Carte des services', projectId: 'p1', createdAt: 1 }),
+    row('f'.repeat(64), { kind: 'page', origin: 'render.page', title: 'Carte des services', projectId: 'p2', createdAt: 9 }),
+  ])?.id).toBe('e'.repeat(64));
 });
 
-test('a file-backed pin stays on its own artifact instead of adopting another row with the same path', () => {
-  const target = pin({ resourceKey: { kind: 'path', value: '/one/report.md', scope: 'all' } });
-  const rows = [row('a'.repeat(64), { path: '/one/report.md', createdAt: 1 }), row('b'.repeat(64), { path: '/one/report.md', createdAt: 9 })];
-  expect(resolvePin(target, rows)?.id).toBe('a'.repeat(64));
-  expect(resolvePin(target, [rows[1]])).toBeNull();
+test('a file pin follows the newest normalized path in its scope, never another project or session', () => {
+  const rows = [
+    row('a'.repeat(64), { path: '/one/report.md', createdAt: 1 }),
+    row('b'.repeat(64), { path: '/one/report.md/', createdAt: 9 }),
+    row('c'.repeat(64), { path: '/two/report.md', createdAt: 20 }),
+  ];
+  expect(resolvePin(pin({ resourceKey: { kind: 'path', value: '/one/report.md', scope: 'all' } }), rows)?.id).toBe('b'.repeat(64));
+  expect(resolvePin(pin({ resourceKey: { kind: 'path', value: '/one/report.md', scope: 'session', sessionId: 'ses_a' } }), [
+    row('a'.repeat(64), { path: '/one/report.md', sessionId: 'ses_a', createdAt: 1 }),
+    row('b'.repeat(64), { path: '/one/report.md', sessionId: 'ses_b', createdAt: 9 }),
+  ])?.id).toBe('a'.repeat(64));
+  expect(resolvePin(pin({ resourceKey: { kind: 'path', value: '/one/report.md', scope: 'space', projectId: 'p1' } }), [
+    row('a'.repeat(64), { path: '/one/report.md', projectId: 'p1', createdAt: 1 }),
+    row('b'.repeat(64), { path: '/one/report.md', projectId: 'p2', createdAt: 9 }),
+  ])?.id).toBe('a'.repeat(64));
   expect(resolvePin(pin(), rows)?.id).toBe('a'.repeat(64));
-  expect(resolvePin(pin({ artifactId: 'c'.repeat(64) }), rows)).toBeNull();
+  expect(resolvePin(pin({ artifactId: 'd'.repeat(64) }), rows)).toBeNull();
 });
 
-test('periodic refresh runs only while enabled, visible and outside an annotation editor', () => {
-  const base = { periodic: true, hidden: false, editing: false };
+test('periodic refresh runs only while enabled and visible', () => {
+  const base = { periodic: true, hidden: false };
   expect(periodicRefreshAllowed(base)).toBe(true);
   expect(periodicRefreshAllowed({ ...base, periodic: false })).toBe(false);
   expect(periodicRefreshAllowed({ ...base, hidden: true })).toBe(false);
-  expect(periodicRefreshAllowed({ ...base, editing: true })).toBe(false);
 });
 
 test('the refresh preference defaults on and rejects anything but a boolean', () => {

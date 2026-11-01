@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extractArtifacts, imageSources, pageContent } from './artifacts';
 import { Library, scanSession, readChatRoots } from './library';
+import { CLIPBOARD_OVERSIZE } from './transfer';
 import { parseManifestJson } from '@openchamber/sdk/schemas';
 
 const tool = (name: string, input: any, extra: any = {}) => ({ type: 'tool', id: 'call-1', name, state: { status: 'completed', input, metadata: { openchamber: { ok: true } }, ...extra } });
@@ -157,7 +158,8 @@ test('copy refuses text above the host clipboard limit instead of truncating', a
     };
     const library = new Library(async () => api);
     await library.sync([]); await library.settled();
-    await expect(library.copy(library.list()[0].id)).rejects.toThrow('presse-papiers');
+    // The service keeps the locale key intact; the panel interpolates the count and translates it.
+    await expect(library.copy(library.list()[0].id)).rejects.toThrow(CLIPBOARD_OVERSIZE);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

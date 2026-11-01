@@ -15,6 +15,7 @@ const CHANGELOG_SECTIONS: Record<string, string> = {
   perf: 'Performance',
   refactor: 'Refactoring',
   docs: 'Documentation',
+  revert: 'Reverts',
 };
 
 export interface ReleaseCommit {
@@ -275,7 +276,7 @@ export async function assertAutomationContract(cwd = process.cwd()): Promise<voi
   check(config['bump-minor-pre-major'] === true, 'bump-minor-pre-major must keep breaking changes on the minor before 1.0.0');
   check(Boolean((config.packages as Record<string, unknown> | undefined)?.['.']), 'release-please config must declare the root package');
   const sections = (config['changelog-sections'] as Array<{ type?: string }> | undefined) ?? [];
-  for (const type of ['feat', 'fix', 'perf', 'refactor', 'docs']) {
+  for (const type of ['feat', 'fix', 'perf', 'refactor', 'docs', 'revert']) {
     check(sections.some(section => section.type === type), `changelog-sections must include ${type}`);
   }
   check(typeof pkg.version === 'string' && /^\d+\.\d+\.\d+$/.test(pkg.version), 'package.json must declare a SemVer version');
@@ -321,8 +322,13 @@ export async function assertAutomationContract(cwd = process.cwd()): Promise<voi
   check(/release\/v/.test(contributing), 'CONTRIBUTING must document release branches');
   check(/hotfix\//.test(contributing), 'CONTRIBUTING must document hotfix branches');
   check(/bun run release:dry-run/.test(contributing), 'CONTRIBUTING must document the dry-run command');
+  check(/bun test\/release\.ts/.test(contributing), 'CONTRIBUTING must document the release contract test');
+  check(/bun run docs:build/.test(contributing), 'CONTRIBUTING must document the documentation build');
   check(/bump-minor-pre-major|SemVer/.test(contributing), 'CONTRIBUTING must document SemVer');
   check(/release:dry-run/.test(development), 'development docs must document the dry-run command');
+  for (const module of ['src/transfer.ts', 'src/latest.ts', 'src/pins.ts', 'src/annotations.ts']) {
+    check(development.includes(module), `development source map must list ${module}`);
+  }
 
   if (violations.length > 0) {
     throw new Error(`Release automation contract violations:\n- ${violations.join('\n- ')}`);

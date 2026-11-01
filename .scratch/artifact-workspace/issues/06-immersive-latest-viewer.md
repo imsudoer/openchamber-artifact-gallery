@@ -69,7 +69,7 @@ pleine largeur, sans retour à la ligne ni débordement, visible aussi à 360 px
 « Dernière version » sélectionnée avec le ton `--oc-selection` des onglets de
 portée et un liseré `--oc-primary` (contraste ≥ 4,5:1, état au repos sans fond) ;
 source indisponible dans une tuile `--oc-error-text` avec l'icône SVG `alert` et
-le rôle `alert`. Le libellé brut `render.page` reste inchangé : sa localisation
-demanderait un mappage dans le panneau, pas une simple entrée de locale.
-Assertions navigateur ajoutées pour le débordement (1440/760/360 px, clair et
-sombre), l'état pressé et le traitement d'erreur.
+le rôle `alert`. L'origine `render.page` est désormais mappée vers « Page rendue »
+/ « Rendered page » dans le panneau, en français comme en anglais. Assertions
+navigateur ajoutées pour le débordement (1440/760/360 px, clair et sombre), l'état
+pressé et le traitement d'erreur.

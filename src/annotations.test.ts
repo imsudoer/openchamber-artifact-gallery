@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
 import { ANCHOR_TEXT_MAX, ANNOTATION_MAX, annotationKey, annotationReference, annotationRefusal, anchorFor, readReference, validateAnnotation } from './annotations';
+import { setLocale, t } from './locale';
 
 const anchor = { text: 'Accès → Services', prefix: 'Réseau local ', suffix: ' → Stockage', start: 20 };
 const annotation = (data: Partial<{ id: string; artifactId: string; kind: 'text' | 'whole'; anchor: typeof anchor; comment: string; createdAt: number; editedAt: number }> = {}) => ({
@@ -43,7 +44,14 @@ test('each annotation lives under one bounded instance key', () => {
 test('the store refuses explicitly at its cap instead of pruning user data', () => {
   expect(annotationRefusal(0)).toBeNull();
   expect(annotationRefusal(ANNOTATION_MAX - 1)).toBeNull();
-  expect(annotationRefusal(ANNOTATION_MAX)).toContain(String(ANNOTATION_MAX));
+  const refusal = annotationRefusal(ANNOTATION_MAX)!;
+  expect(refusal).toContain('{count}');
+  expect(refusal).not.toContain(String(ANNOTATION_MAX));
+  setLocale('en-US', 'auto');
+  expect(t(refusal, { count: ANNOTATION_MAX })).toContain(String(ANNOTATION_MAX));
+  setLocale('fr-FR', 'auto');
+  expect(t(refusal, { count: ANNOTATION_MAX })).toContain(String(ANNOTATION_MAX));
+  setLocale('en-US', 'auto');
 });
 
 test('an annotation reference carries the artifact and annotation ids plus its anchor, and never artifact content', () => {

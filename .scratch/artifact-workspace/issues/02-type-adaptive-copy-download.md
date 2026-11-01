@@ -28,9 +28,11 @@ les octets d'aperçu temporaires.
 - [x] Une source supprimée, déplacée ou illisible produit un état indisponible
       explicite et identique partout ; aucun fichier ni presse-papiers partiel
       n'est produit (test de refus).
-- [x] Ni le presse-papiers ni le fichier téléchargé ne contiennent de
-      métadonnées de l'index au-delà du contenu et du nom de l'artefact
-      (invariant de confiance ; test de non-fuite).
+- [x] Ni les copies de contenu ou de chemin ni le fichier téléchargé ne
+      contiennent de métadonnées de l'index au-delà du contenu et du nom de
+      l'artefact ; seule la copie explicite d'une référence de provenance porte
+      une provenance bornée, jamais le contenu (invariant de confiance ; test de
+      non-fuite et test de provenance distincte).
 - [x] Un refus de l'environnement (par exemple presse-papiers non accordé)
       s'affiche comme un échec explicite et reproductible, jamais comme un
       silence.
@@ -44,8 +46,14 @@ les octets d'aperçu temporaires.
 **Implémentation (2026-11-01) :** copie et téléchargement livrés en extension
 seule. Le cadre invité de l'hôte n'autorise pas `allow-downloads` : le
 téléchargement passe par le service local authentifié vers `~/Downloads`, avec
-relecture de la source, nom sûr sans écrasement et refus explicite. Pour une
-pièce jointe sans chemin local, la référence copiée est le nom de l'artefact,
-seule donnée autorisée par l'invariant de non-fuite. Vérifié par 34 tests backend
-(225 assertions) et le navigateur synthétique. Restent à faire : le collage dans
-un outil externe et la vérification sur l'hôte réel local.
+relecture de la source, nom sûr sans écrasement et refus explicite. C'est le
+mécanisme approuvé pour le jalon 1, sans déplacement vers le cœur. Pour une pièce
+jointe sans chemin local, l'action explicite **Copier la référence** copie la même
+référence de provenance bornée que l'ajout au brouillon (titre, espace, session,
+message, source et lien), jamais son contenu ; les copies de contenu ou de chemin
+et le téléchargement ne portent aucune métadonnée de l'index. La limite du
+presse-papiers utilise une seule clé de locale avec `{count}`, interpolée par le
+panneau en français comme en anglais, sans message français pré-interpolé côté
+service. Vérifié par les tests backend et le navigateur synthétique. Restent à
+faire : le collage dans un outil externe et la vérification sur l'hôte réel local
+(aucune revendication de vérification sur hôte réel).

@@ -62,20 +62,26 @@ unavailable state; earlier resource bytes are never reused.
 **Pin** is available on cards, in the detail view and in the viewer. A pin stores
 one small validated value under its own `pin:<uuid>` key with a random identity
 assigned at pin time, the referenced `artifactId` and, for files and rendered
-pages, the resource-resolution data (normalized path, or exact title plus scope).
-Pins are capped at 200 with an explicit refusal instead of silent eviction, and
-the pinned strip resolves each artifact through `/item`. Periodic refresh is a
-local preference under `pin-refresh`; it defaults on.
+pages, the resource-resolution data (normalized path, or exact title, plus the
+session or project anchor for the pin's scope). That anchor keeps a same-title or
+same-path artifact in another session or project from being treated as the pinned
+resource. A file pin follows the newest representation of its normalized path in
+that scope; a page pin follows the newest exact title. Pins are capped at 200 with
+an explicit refusal instead of silent eviction, and the pinned strip resolves each
+artifact through `/item`. Periodic refresh is a local preference under
+`pin-refresh`; it defaults on.
 
 A pinned artifact refreshes at open, on demand and every 60 seconds while the
 viewer is visible, through the existing `/preview` and `/index` reads and the
 existing display path, so a frame-load hook runs on every replacement. Refresh is
 suspended while the panel is hidden, while the preference is off and while an
-element marked `data-annotation-editor="true"` is open. Scroll is captured and
-restored through the vendored eval bridge; a bridge failure degrades to no scroll
-restore. The frame is replaced by one `srcdoc` assignment. A failed read leaves the
-previous frame and an explicit unavailable notice; nothing is substituted. No pin
-or refresh action sends a message or writes outside this instance.
+element marked `data-annotation-editor="true"` is open. For an iframe page, scroll is
+captured and restored through the vendored eval bridge; for Markdown, text and
+CSV/TSV document text, the panel restores the preview container's scroll position.
+A bridge failure degrades to no scroll restore. The frame is replaced by one
+`srcdoc` assignment. A failed read leaves the previous frame and an explicit
+unavailable notice; nothing is substituted. No pin or refresh action sends a
+message or writes outside this instance.
 
 ## Reusing an artifact
 
@@ -102,11 +108,14 @@ unpinning or reopening never hides it. The store refuses explicitly at 500
 annotations and never prunes user data.
 
 Marks are reposted after every preview frame load, and the panel verifies through
-the vendored evaluation bridge which anchors the page actually painted. An anchor
-whose text is gone stays stored and is labelled "anchor not found in this version";
-when the bridge or the Highlight API is unavailable, the panel claims nothing.
-Opening an annotation editor marks it with `data-annotation-editor="true"` so a
-refresh can be suspended.
+the vendored evaluation bridge which anchors the page actually painted. The mark
+fill mixes the host selection token with the accent and adds a readable underline,
+so it stays visible on both light and dark page surfaces. An anchor whose text is
+gone stays stored and is labelled "anchor not found in this version"; when the
+bridge or the Highlight API is unavailable, the panel claims nothing. Opening an
+annotation editor marks it with `data-annotation-editor="true"` so a refresh can be
+suspended. At phone width the viewer body scrolls with the pager outside it, and the
+annotations heading/add row stays fixed while only the list scrolls.
 
 **Insert a reference** adds a bounded chip through `host.attach` with
 `{artifactId, sessionId, messageId, annotationId, anchor?}`; it never calls
@@ -119,17 +128,20 @@ chips that only carry `artifactId` keep opening the detail view.
 **Copy** and **Download** live in each artifact's overflow menu; **Copy** re-reads
 the source when you act. Rendered pages and local HTML copy their HTML source;
 Markdown, text and CSV/TSV copy their text. Images, PDF, Office and other binary
-files copy their local path, or the artifact name when no local path exists
-(attachments). The host clipboard accepts at most 32,000 characters; longer
-content fails explicitly and nothing is written. A clipboard refusal is shown as an
-error.
+files copy their local path; an attachment with no local path gets an explicit
+**Copy reference** action that copies the same bounded provenance reference used by
+**Add to message** (title, space, session, message, source and link), never its
+content. The host clipboard accepts at most 32,000 characters; longer content fails
+explicitly and nothing is written. A clipboard refusal is shown as an error.
 
 **Download** also re-reads the source, then the authenticated local service writes
 the original bytes to `~/Downloads` with a safe name taken from the original file or
 the title. Existing names get ` (1)`, ` (2)`, and so on; nothing is overwritten. A
 rendered page saves its HTML source. A missing, moved or unreadable source fails
-before any file is created. Neither the clipboard nor the downloaded file includes
-session IDs, message IDs, project names, directories or timestamps.
+before any file is created. Content and path copies and the downloaded file include
+no session IDs, message IDs, project names, directories or timestamps; only the
+user's explicit reference copy carries that bounded provenance, and it never carries
+artifact content.
 
 The host's guest iframe is sandboxed without `allow-downloads`, so a browser anchor
 download is blocked; the service write is the extension-only save path. No core or

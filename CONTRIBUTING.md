@@ -12,7 +12,10 @@ Fork and clone the repository, then use **Bun 1.4.3**:
 ```sh
 bun install --frozen-lockfile --ignore-scripts
 bun test src/
+bun test/release.ts
+bun run release:dry-run --check
 bun run build
+bun run docs:build
 git diff --exit-code -- panel/main.js service/main.js
 ```
 
@@ -24,11 +27,14 @@ then rebuild and rerun it against the committed result to check freshness.
 Keep changes focused and explain the problem, solution and test evidence in the PR.
 Run the checks relevant to the affected surface:
 
-- Logic/service: the backend tests above; package smoke checks for service,
-  manifest or installation changes.
+- Logic/service: the backend tests above, including `src/transfer.ts`,
+  `src/latest.ts`, `src/pins.ts` and `src/annotations.ts`; package smoke checks
+  for service, manifest or installation changes.
 - UI/preview/host integration: compiled browser checks; loading-bound benchmarks
   when changing pagination, caching or thumbnail loading.
 - Documentation/site: documentation build and site checks when affected.
+- Release automation: `bun test/release.ts` and `bun run release:dry-run --check`
+  for changelog sections, version bumps and workflow wiring.
 
 Commands, browser prerequisites, isolated fixtures and package checks are documented
 in [Development](docs/development.md); use those instructions rather than a live

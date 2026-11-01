@@ -176,8 +176,11 @@ export function htmlRenderTheme(theme: Theme, metrics: HtmlRenderMetrics): HtmlR
             '--font-sans': metrics.sans,
             '--font-mono': metrics.mono,
             // Not listed for agents: the fill of a quote mark the chat paints
-            // in the page (see BASE_CSS), the same as the chat's own marks.
-            '--oc-quote-mark': interactive.selection,
+            // in the page (see BASE_CSS). A pale light-theme selection alone
+            // is invisible on the page surface, so mix it with the accent and
+            // add a readable underline token.
+            '--oc-quote-mark': `color-mix(in srgb,${interactive.selection} 45%,${primary.base})`,
+            '--oc-quote-mark-strong': readable.tinted.primary,
         },
     };
 }
@@ -306,7 +309,7 @@ const SCROLLBAR_CSS = 'html::-webkit-scrollbar{width:0;height:10px;background:tr
 const BASE_CSS = 'html{background:transparent;color:var(--foreground);font-family:var(--font-sans);font-size:var(--oc-text,14px);line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overflow-x:auto;overscroll-behavior-x:none}'
     + SCROLLBAR_CSS
     + 'body{margin:0}a{color:var(--primary)}code,kbd,pre,samp{font-family:var(--font-mono)}img,svg,video,canvas{max-width:100%}'
-    + '::highlight(oc-chat-quote),::highlight(oc-chat-quote-focus),::highlight(oc-chat-quote-flash){background-color:var(--oc-quote-mark,rgba(127,127,127,.35))}'
+    + '::highlight(oc-chat-quote),::highlight(oc-chat-quote-focus),::highlight(oc-chat-quote-flash){background-color:var(--oc-quote-mark,rgba(127,127,127,.35));text-decoration:underline 2px var(--oc-quote-mark-strong,var(--oc-quote-mark))}'
     + OPTION_CSS
     + KIT_CSS;
 

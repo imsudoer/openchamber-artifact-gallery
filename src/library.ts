@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { extractArtifacts, pageContent, previousDirectory, imageSources, pathFromSource, type Artifact } from './artifacts';
 import { boundedSnapshot, validateSnapshot, type CachedSession } from './cache';
 import { latestRows } from './latest';
-import { CLIPBOARD_MAX, copyPayload, numberedFilename, safeFilename, textFormats, type CopyPayload } from './transfer';
+import { CLIPBOARD_MAX, CLIPBOARD_OVERSIZE, copyPayload, numberedFilename, safeFilename, textFormats, type CopyPayload } from './transfer';
 
 type Session = CachedSession;
 type Project = { id: string; name: string; directory: string };
@@ -252,7 +252,7 @@ export class Library {
     return { fresh, part: response.data.content?.[fresh.position], response };
   }
   private clipboardCopy(item: Artifact, text: string) {
-    if (text.length > CLIPBOARD_MAX) throw new GalleryError(413, `Contenu trop volumineux pour le presse-papiers (${CLIPBOARD_MAX} caractères maximum).`);
+    if (text.length > CLIPBOARD_MAX) throw new GalleryError(413, CLIPBOARD_OVERSIZE);
     return copyPayload(item, text);
   }
   private async readText(path: string) {
@@ -261,7 +261,7 @@ export class Library {
       handle = await open(path, 'r');
       const stat = await handle.stat();
       if (!stat.isFile()) throw new GalleryError(404, 'La source n’est pas un fichier.');
-      if (stat.size > CLIPBOARD_MAX * 4) throw new GalleryError(413, `Contenu trop volumineux pour le presse-papiers (${CLIPBOARD_MAX} caractères maximum).`);
+      if (stat.size > CLIPBOARD_MAX * 4) throw new GalleryError(413, CLIPBOARD_OVERSIZE);
       const bytes = Buffer.alloc(stat.size);
       let read = 0;
       while (read < bytes.length) { const count = (await handle.read(bytes, read, bytes.length - read, read)).bytesRead; if (!count) break; read += count; }

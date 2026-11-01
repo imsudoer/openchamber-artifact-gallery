@@ -22,17 +22,19 @@ files may no longer be available.
 
 Open a card's actions menu, or the detail view's, and choose **Copy**. Rendered
 pages and local HTML copy their HTML source; Markdown, text and CSV/TSV copy
-their text. Images, PDF, Office and other binary files copy their local path, or
-the artifact name for an attachment with no path. The clipboard accepts up to
-32,000 characters; longer content fails explicitly, and a clipboard refusal is
-shown as an error.
+their text. Images, PDF, Office and other binary files copy their local path; an
+attachment with no path gets **Copy reference**, which copies the same bounded
+provenance reference as **Add to message** (title, space, session, message, source
+and link), never its content. The clipboard accepts up to 32,000 characters; longer
+content fails explicitly, and a clipboard refusal is shown as an error.
 
 Choose **Download** in the same menu to save the original bytes to your
 Downloads folder. The name comes from the original file or the title; an
 existing name gets a numeric suffix. A rendered page saves its HTML source. A
-missing or moved source fails before any file is written. The clipboard and the
-downloaded file contain only the artifact content (or its path/name), never
-session, message, project or timestamp metadata.
+missing or moved source fails before any file is written. Content and path copies
+and the downloaded file contain only the artifact content (or its path), never
+session, message, project or timestamp metadata. Only the explicit reference copy
+carries that bounded provenance, and it never carries artifact content.
 
 ## Add it to your message
 

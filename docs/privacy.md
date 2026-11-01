@@ -11,11 +11,14 @@ attachment bytes. It is a reconstructible cache in native `host.storage`, isolat
 by OpenChamber instance and removed by the host on uninstall. Sources stay in
 OpenCode and their original files. Do not publish private cache metadata.
 
-Copy and download re-read the source at the moment you act. Clipboard text contains
-only the artifact content, its local path or its name. Download writes the original
+Copy and download re-read the source at the moment you act. Content and path copies
+contain only the artifact content or its local path. Download writes the original
 bytes to `~/Downloads` with a safe, non-overwriting name; the service creates the
-folder if needed. Neither path includes index metadata such as session IDs, message
-IDs, project names, directories or timestamps. A missing source fails before
+folder if needed. Those paths do not include index metadata such as session IDs,
+message IDs, project names, directories or timestamps. The explicit **Copy
+reference** action for an attachment with no path intentionally copies the same
+bounded provenance reference as **Add to message** (title, space, session, message,
+source and link); it never copies artifact content. A missing source fails before
 anything is written.
 
 The service keeps at most 400 KiB of serialized metadata, evicting oldest updated

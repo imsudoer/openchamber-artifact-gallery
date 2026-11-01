@@ -90,7 +90,8 @@ Récits numérotés, groupés par capacité ; chaque groupe porte son jalon.
    chemin local ou référence de provenance pour une image ou un document), afin
    de le réutiliser directement sans conversion manuelle.
 2. En tant qu'utilisateur, je veux télécharger l'artefact original via le
-   mécanisme d'enregistrement de l'hôte, afin d'obtenir le vrai fichier plutôt
+   mécanisme d'enregistrement de l'hôte (service local authentifié vers
+   `~/Downloads`, création exclusive), afin d'obtenir le vrai fichier plutôt
    qu'une capture de l'aperçu.
 3. En tant qu'utilisateur, je veux que le nom de fichier proposé reprenne le
    titre ou le nom d'origine de l'artefact, afin de ne pas avoir à le renommer.
@@ -101,9 +102,11 @@ Récits numérotés, groupés par capacité ; chaque groupe porte son jalon.
    bureautique) proposent la copie du chemin ou de la référence plutôt qu'une
    promesse de copie du contenu, afin que chaque action affichée soit réellement
    possible.
-6. En tant qu'utilisateur soucieux de confidentialité, je veux que le
-   presse-papiers et le fichier téléchargé ne contiennent que le contenu de
-   l'artefact, afin qu'aucune métadonnée privée de l'index ne quitte ma machine.
+6. En tant qu'utilisateur soucieux de confidentialité, je veux que les copies de
+   contenu ou de chemin et le fichier téléchargé ne contiennent que le contenu
+   de l'artefact (ou son chemin), afin qu'aucune métadonnée privée de l'index ne
+   quitte ma machine sans mon geste ; la copie explicite d'une référence de
+   provenance reste un choix distinct et borné.
 
 ### Présentation, icônes et accessibilité (billet 04 — Jalon 1)
 
@@ -260,12 +263,17 @@ Récits numérotés, groupés par capacité ; chaque groupe porte son jalon.
    l'original depuis sa source au moment du geste (même modèle de fraîcheur que
    les aperçus **[Vérifié]** : chaque aperçu revérifie la source). Le
    presse-papiers reçoit le contenu textuel quand le type le permet (source HTML
-   pour une page, texte pour Markdown/texte/CSV), sinon le chemin local ou la
-   référence de provenance ; le téléchargement enregistre l'original via le
-   mécanisme d'enregistrement de
-   l'hôte, avec un nom repris de l'artefact. Une source indisponible produit un
-   refus explicite ; les octets d'aperçu temporaires ne servent jamais de
-   substitut ; aucune métadonnée de l'index ne quitte la machine. Un refus de
+   pour une page, texte pour Markdown/texte/CSV), sinon le chemin local ; une
+   pièce jointe sans chemin copie, sur un geste explicite **Copier la
+   référence**, la même référence de provenance bornée que l'ajout au brouillon,
+   jamais son contenu. Le téléchargement enregistre l'original via le service
+   local authentifié de l'hôte vers `~/Downloads` (création exclusive, nom sûr),
+   avec un nom repris de l'artefact ; ce mécanisme extension seule est approuvé
+   parce que le cadre invité sandboxé n'autorise pas le téléchargement Blob.
+   Une source indisponible produit un refus explicite ; les octets d'aperçu
+   temporaires ne servent jamais de substitut. Les copies de contenu ou de chemin
+   et le fichier téléchargé ne contiennent aucune métadonnée de l'index ; seule la
+   copie explicite de référence porte la provenance bornée. Un refus de
    l'environnement (par exemple presse-papiers non accordé) s'affiche comme un
    échec explicite, jamais comme un silence.
 3. **Visualiseur immersif et filtres « dernière version » [Jalon 1].** Le
@@ -292,17 +300,20 @@ Récits numérotés, groupés par capacité ; chaque groupe porte son jalon.
 5. **Ressource épinglée : rafraîchissement depuis la source [Jalon 1].**
    L'épinglage attribue une identité locale stable (ADR 0002) et la vue se
    rafraîchit depuis sa source : à l'ouverture, à la demande, et
-   périodiquement tant qu'elle est visible, dans les bornes existantes. Une page
-   immutable est re-résolue par titre exact plutôt que présentée comme un fichier
-   mutable ; une ancre disparue dans la nouvelle version reste stockée et est
-   explicitement signalée comme introuvable ;
-   suspendu quand masquée ; désactivable par préférence. L'état de vue
-   (défilement, zoom) et les annotations sont préservés à travers un
-   rafraîchissement ; le remplacement de contenu est atomique (toujours
-   intégralement l'ancienne ou la nouvelle version). Une source indisponible
-   est un état explicite. **Non promis au jalon 1 :** toute mise à jour
-   pilotée par l'agent — le rafraîchissement relit la source, il ne reçoit
-   rien.
+   périodiquement tant qu'elle est visible, dans les bornes existantes. La
+   résolution réutilise l'identité « dernière version » : un fichier suit la
+   représentation la plus récente de son chemin normalisé dans la portée de
+   l'épingle ; une page immutable est re-résolue par titre exact dans cette
+   portée. L'ancrage de session ou de projet empêche un artefact de même titre ou
+   de même chemin dans une autre portée d'être pris pour l'épingle. Une ancre
+   disparue dans la nouvelle version reste stockée et est explicitement signalée
+   comme introuvable ; suspendu quand masquée ; désactivable par préférence.
+   L'état de vue (défilement, zoom) et les annotations sont préservés à travers un
+   rafraîchissement, y compris le défilement d'un document texte sans cadre ; le
+   remplacement de contenu est atomique (toujours intégralement l'ancienne ou la
+   nouvelle version). Une source indisponible est un état explicite. **Non promis
+   au jalon 1 :** toute mise à jour pilotée par l'agent — le rafraîchissement
+   relit la source, il ne reçoit rien.
 6. **Présentation [Jalon 1].** Menus concis (actions principales visibles,
    secondaires dans un unique débordement) ; icônes SVG en ligne héritant du
    thème ; animation discrète neutralisée sous réduction de mouvement ;
@@ -313,9 +324,12 @@ Récits numérotés, groupés par capacité ; chaque groupe porte son jalon.
    reste documentée, sans parité prétendue.
 7. **Git Flow + SemVer [Jalon 1, ADR 0001].** Branche principale toujours
    publiable, branche d'intégration, une branche par billet, branche de release
-   pour l'étiquetage ; SemVer stricte ; version déclarée en un point unique ;
-   simulation de publication uniquement — aucune publication, aucune poussée
-   publique, aucun changement de configuration de distribution.
+   pour l'étiquetage ; SemVer stricte ; version déclarée en un point unique. Les
+   workflows de publication réels sont l'automatisation approuvée pour les
+   fusions humaines ultérieures ; la vérification d'implémentation reste une
+   simulation (dry-run) — aucune publication, aucune poussée publique, aucun
+   changement de configuration de distribution n'est exécuté ici. Un revert seul
+   ouvre un correctif avec une section « Reverts », jamais une section vide.
 8. **Actions natives génériques du cœur, macOS d'abord [Jalon 2, différé].**
    Révéler, ouvrir et ouvrir avec seront des contrats indépendants du runtime,
    implémentés d'abord par l'adaptateur de bureau pour macOS ; les autres
@@ -442,8 +456,10 @@ Spécifique au jalon 1 (frontière du jalon) :
    source (jalon 1) ou par une mise à jour explicite de l'agent portant son
    identité (jalon 2) ; un rendu anonyme ne remplace jamais.
 6. Tout stockage nouveau reste local au périmètre de l'instance ; rien ne
-   quitte la machine ; ni le presse-papiers ni les téléchargements ne
-   contiennent de métadonnées de l'index.
+   quitte la machine. Les copies de contenu ou de chemin et les téléchargements
+   ne contiennent pas de métadonnées de l'index ; la copie explicite d'une
+   référence de provenance est le seul geste qui les porte, de façon bornée, et
+   ne contient jamais le contenu de l'artefact.
 
 ### Base vérifiée (résumé)
 

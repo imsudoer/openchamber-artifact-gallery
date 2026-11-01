@@ -65,12 +65,13 @@ Une ressource épinglée relit sa source à l’ouverture et quand tu choisis
 **Rafraîchir la source** dans le visualiseur ; tant que le visualiseur est visible,
 elle se rafraîchit aussi toutes les 60 secondes. Le rafraîchissement périodique est
 suspendu quand le panneau est masqué et se désactive dans les réglages. Le
-visualiseur affiche l’heure du dernier rafraîchissement. Un fichier est relu depuis
-sa source ; une page immuable n’est re-résolue que comme le rendu le plus récent
-portant le titre exact épinglé dans la portée de l’épingle. Le cadre conserve sa
-position de défilement et le zoom du parent, et il est remplacé en une seule fois.
-Une source indisponible est signalée explicitement ; le cadre précédent reste
-affiché et rien n’est substitué.
+visualiseur affiche l’heure du dernier rafraîchissement. Une épingle de fichier
+suit la représentation la plus récente de son chemin normalisé dans la portée de
+l’épingle ; une page immuable n’est re-résolue que comme le rendu le plus récent
+portant le titre exact épinglé. Le visualiseur conserve sa position de défilement
+(page en cadre ou texte de document) et le zoom du parent, et il est remplacé en
+une seule fois. Une source indisponible est signalée explicitement ; le cadre
+précédent reste affiché et rien n’est substitué.
 
 ## Changer de conversation
 

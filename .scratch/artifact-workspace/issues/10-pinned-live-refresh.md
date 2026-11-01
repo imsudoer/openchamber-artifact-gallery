@@ -120,3 +120,40 @@ l'absence d'envoi), `test/benchmark.ts` et `test/site.ts` (23 pages,
 390/1440 px). Limite connue : deux épingles dont les titres se résolvent vers le
 même rendu restent distinctes dans la bande, mais le visualiseur n'en désépingle
 qu'une à la fois.
+
+**Réparation de revue (cycle 1, 2026-11-01) :** l'identité d'épingle porte
+désormais l'ancrage de portée (`sessionId` pour une épingle de session,
+`projectId` pour une épingle d'espace) et `resolvePin` réutilise l'identité
+`resourceKey` de `src/latest.ts` : une épingle de fichier suit la représentation
+la plus récente de son chemin normalisé dans cette portée, une épingle de page le
+titre exact le plus récent, et un artefact de même titre ou de même chemin dans
+une autre session/projet n'est plus considéré comme épinglé. Une épingle posée
+depuis une carte ou la vue détaillée suit la portée de la galerie ; depuis le
+visualiseur, la portée du visualiseur. Le rafraîchissement restaure aussi le
+défilement d'un document Markdown/texte/CSV/TSV sans cadre, la date du premier
+affichage utilise la même résolution que le bouton, et la préférence périodique
+ne porte plus de paramètre `editing` mort (l'éditeur est vérifié par l'appelant).
+Limites résiduelles assumées : plafond de 200 épingles et re-résolution sur la
+première page de 24 candidats, sans refonte stockage/performance ; pas de
+vérification sur l'hôte réel.
+
+**Réparation visuelle (cycle 1, 2026-11-01) :** le bloc CSS du bandeau d'épingles
+perdu à la fusion (`d6ec964`) est restauré et adapté : chips bordées au rayon des
+cartes, titre long avec ellipse et largeur bornée, méta atténuée, état enfoncé
+`--oc-selection`, statut de rafraîchissement aligné sur la ligne « N ressources ».
+À 360 px, le corps du visualiseur défile au-dessus d'un pied de page hors flux :
+actions, annotations et pagination ne se chevauchent plus, et le bandeau ne
+déborde plus horizontalement. Un échec de rafraîchissement prend le ton erreur,
+une suspension le ton avertissement, et l'horodatage inclut les secondes pour
+rendre un rafraîchissement répété observable. Assertions navigateur ajoutées :
+`scrollWidth ≤ clientWidth` à 360 px en clair et sombre, styles calculés des chips
+et du bouton enfoncé, contraste, clic réel sur une épingle, géométrie
+corps/pagination et test de collision sur les actions. Le comportement de
+rafraîchissement n'est pas modifié. Limite signalée : le contraste du texte
+d'erreur dépend du jeton `--oc-error-text` fourni par l'hôte (2,88:1 dans le
+thème sombre du fixture) ; le ton erreur est appliqué sans remplacer ce jeton.
+Vérification finale du cycle 1 : `bun test src/` (57 tests, 345 assertions),
+`bun run build`, `bun run docs:build`, suite navigateur complète, benchmark
+(1 000 références, 24 cartes, 6 iframes), site (23 pages, 390/1440 px),
+`bun test/release.ts`, `bun run release:dry-run --check` et paquet Node isolé.
+Aucune vérification sur hôte réel, Safari, Firefox ni mobile.

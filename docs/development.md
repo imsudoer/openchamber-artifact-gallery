@@ -9,20 +9,28 @@ for pull requests and preserved behavior.
 ```sh
 bun install --frozen-lockfile --ignore-scripts
 bun test src/
+bun test/release.ts
+bun run release:dry-run --check
 bun run build
+bun run docs:build
 ```
 
 ## Source map
 
 - `src/artifacts.ts`: explicit artifact recognition and stable source IDs.
-- `src/library.ts`: source reads, metadata index, classification and preview cache.
+- `src/library.ts`: source reads, metadata index, classification, preview cache and
+  the authenticated copy/download service operations.
 - `src/cache.ts`: bounded metadata snapshots, UTF-8 chunks and native storage manifests;
   `src/cache.test.ts` covers quota, eviction, corruption and interrupted writes.
 - `src/service.ts`: authenticated host-managed HTTP service.
-- `src/panel.ts`, `panel/styles.css`: SDK UI, navigation and bounded loading.
+- `src/panel.ts`, `panel/styles.css`: SDK UI, navigation, viewer, annotations and bounded loading.
 - `src/locale.ts`: French/English UI strings and locale preference.
-- `src/pins.ts`: pinned-resource identity, bounded local pin storage and refresh policy.
-- `src/preview.ts`, `vendor/`: pinned native renderer and sandbox adapter.
+- `src/transfer.ts`: type-adaptive copy modes, the clipboard limit and safe download names.
+- `src/latest.ts`: latest-version identity (normalized path, exact page title, attachments).
+- `src/pins.ts`: pinned-resource identity, scope anchors, bounded local pin storage and refresh policy.
+- `src/annotations.ts`: anchored-annotation validation, store caps and bounded reference payloads.
+- `src/preview.ts`, `vendor/`: pinned native renderer, annotation bridge and sandbox adapter.
+- `src/project-icons.ts`, `src/project-icon.ts`: bounded project-icon fetch and cache.
 - `assets/`: licensed Geist Sans fonts, embedded at build time.
 - `docs/`: bilingual VitePress website, guides and synthetic screenshots.
 
