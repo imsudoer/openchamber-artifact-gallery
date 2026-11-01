@@ -30,8 +30,10 @@ Chaque carte garde **Ajouter au message** et **Épingler** visibles, ajoute
 **Copier**, **Télécharger** et **Plein écran** en actions directes, et ne garde que
 **Voir la session** dans un unique petit menu de débordement. La vue détaillée et le
 visualiseur affichent copier et télécharger en boutons icône + texte ; la vue
-détaillée expose aussi le plein écran directement. Une pastille de type compacte sur
-chaque vignette indique le format large — page, image, document ou tableau. Les
+détaillée expose aussi le plein écran directement. Une pastille de type compacte dans
+la ligne de métadonnées de chaque carte indique le format large — page, image,
+document ou tableau — sans couvrir le titre propre à la page rendue. Les contrôles
+Réglages et Actualiser de la barre gardent la forme icône + texte de l’hôte. Les
 actions utilisent des icônes SVG au trait qui reprennent les couleurs de l’hôte en
 clair comme en sombre ; aucune image tramée ni emoji ne remplace un contrôle.
 

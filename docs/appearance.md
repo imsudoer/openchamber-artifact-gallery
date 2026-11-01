@@ -29,9 +29,11 @@ Each card keeps **Add to message** and **Pin** visible, adds **Copy**, **Downloa
 and **Full screen** as direct icon actions, and keeps only **View session** in a
 single small overflow menu. The detail and viewer views show copy and download as
 icon-and-text buttons, and the detail view also exposes full screen directly. A
-compact type badge on each thumbnail marks the broad format — page, image, document
-or table. Actions use inline line icons that inherit the host colors in light
-and dark themes; no raster image or emoji stands in for a control.
+compact type badge in each card's metadata row marks the broad format — page, image,
+document or table — without covering the rendered page's own title. The toolbar's
+Settings and Refresh controls keep the host's icon-and-text form. Actions use inline
+line icons that inherit the host colors in light and dark themes; no raster image or
+emoji stands in for a control.
 
 Everything is reachable from the keyboard. `Tab` moves between controls, `Enter` or
 `Space` activates them, arrow keys move inside the actions menu, and `Escape` closes
