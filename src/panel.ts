@@ -62,7 +62,7 @@ let search: ReturnType<typeof mountSearchField>, typePicker: ReturnType<typeof m
 // Bound source reads across thumbnails and the expanded preview, including resource chunks.
 let reads = 0; const waiters: (() => void)[] = [];
 async function request(path: string, body?: unknown) {
-  const source = /^\/(preview|resource)\?/.test(path);
+  const source = /^\/(preview|resource|copy|download)\?/.test(path);
   if (source) { if (reads >= 2) await new Promise<void>(resolve => waiters.push(resolve)); else reads++; }
   try {
     const response = await host.serviceRequest({ method: body === undefined ? 'GET' : 'POST', path, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
