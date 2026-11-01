@@ -18,6 +18,20 @@ Saved answers in old interactive pages remain readable. Expired requests cannot
 be submitted again. Previews read the source at opening time, so removed or moved
 files may no longer be available.
 
+## Copy or download
+
+Use **Copy** on a card or in the detail view. Rendered pages and local HTML copy
+their HTML source; Markdown, text and CSV/TSV copy their text. Images, PDF, Office
+and other binary files copy their local path, or the artifact name for an attachment
+with no path. The clipboard accepts up to 32,000 characters; longer content fails
+explicitly, and a clipboard refusal is shown as an error.
+
+Use **Download** to save the original bytes to your Downloads folder. The name comes
+from the original file or the title; an existing name gets a numeric suffix. A
+rendered page saves its HTML source. A missing or moved source fails before any file
+is written. The clipboard and the downloaded file contain only the artifact content
+(or its path/name), never session, message, project or timestamp metadata.
+
 ## Add it to your message
 
 1. Keep the destination conversation active.
@@ -37,5 +51,7 @@ Browsing another project never redirects that draft.
 ## Current boundaries
 
 Use the **Add to message** button. Drag-and-drop from the sandboxed extension frame
-is not supported. Full-content attachments and cross-harness mentions are not
-implemented. [See storage and preview limits](privacy.md).
+is not supported. Downloads go to your Downloads folder through the gallery's local
+service; the sandboxed frame cannot trigger a browser download directly. Full-content
+attachments and cross-harness mentions are not implemented.
+[See storage and preview limits](privacy.md).

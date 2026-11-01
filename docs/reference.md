@@ -52,6 +52,26 @@ Dragging from the sandboxed frame into the real host composer did not work in th
 host check; the verified add button is the supported path. Full-content attachment
 and cross-harness mentions are not implemented.
 
+### Copy and download
+
+**Copy** re-reads the source when you act. Rendered pages and local HTML copy their
+HTML source; Markdown, text and CSV/TSV copy their text. Images, PDF, Office and
+other binary files copy their local path, or the artifact name when no local path
+exists (attachments). The host clipboard accepts at most 32,000 characters; longer
+content fails explicitly and nothing is written. A clipboard refusal is shown as an
+error.
+
+**Download** also re-reads the source, then the authenticated local service writes
+the original bytes to `~/Downloads` with a safe name taken from the original file or
+the title. Existing names get ` (1)`, ` (2)`, and so on; nothing is overwritten. A
+rendered page saves its HTML source. A missing, moved or unreadable source fails
+before any file is created. Neither the clipboard nor the downloaded file includes
+session IDs, message IDs, project names, directories or timestamps.
+
+The host's guest iframe is sandboxed without `allow-downloads`, so a browser anchor
+download is blocked; the service write is the extension-only save path. No core or
+SDK change is required.
+
 ## Appearance and language
 
 The gallery uses `@openchamber/sdk/ui` and the theme supplied by `HostReadyContext`:
@@ -70,6 +90,8 @@ rem-based labels twice. It does **not** access the parent DOM or private setting
   snapshot. Reopening may be necessary to receive new values.
 - Nonbundled CDN fonts are unavailable in the offline frame. Installed fonts and
   the received fallback stack still work; Geist Sans is included.
+- Guest iframes are sandboxed without `allow-downloads`, so the gallery saves
+  downloads through its local service instead of an anchor download.
 
 These require upstream host/SDK support for complete synchronization. The gallery
 does not advertise full appearance parity.
@@ -140,10 +162,11 @@ The final appearance/language run observed 100 preview reads and 13,228,693 byte
 of guest JS heap; the initial baseline observed 206 and 19,196,353 respectively.
 Heap/read counts vary by run. No total process RAM/CPU ceiling has been measured.
 
-Verified locally: ten backend tests / 41 assertions; compiled browser checks for
+Verified locally: 34 backend tests / 225 assertions; compiled browser checks for
 scope retention, cross-space attachments, chip reopening, persisted preferences,
-locale priority, loaded fonts, theme tokens, isolation, stale answers, filters and
-desktop/mobile overflow. Real OpenChamber checks observed the running service,
+locale priority, loaded fonts, theme tokens, isolation, stale answers, filters,
+desktop/mobile overflow, type-adaptive copy, download, missing-source refusal and
+clipboard refusal. Real OpenChamber checks observed the running service,
 gallery navigation, provenance attachment without sending, reopening that chip
 in the real host, and corrected 13.5px titles with Geist loaded. Linux CI also
 passed the backend, browser, loading-bound and packaged Node service checks.

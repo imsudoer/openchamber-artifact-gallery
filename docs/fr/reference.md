@@ -33,6 +33,18 @@ basculer le réglage réinitialise ce cache. Désactiver **Icônes des projets**
 URL ; la fermeture les libère aussi. Aucune image ne rejoint le disque ou l’index.
 Ce budget ne plafonne ni la mémoire d’image décodée ni la RAM totale.
 
+## Copie et téléchargement
+
+La copie relit la source au moment du geste : source HTML pour une page ou un HTML
+local, texte pour Markdown/texte/CSV/TSV, chemin local ou nom de l’artefact pour
+les binaires et pièces jointes. La limite du presse-papiers hôte est de 32 000
+caractères ; au-delà, l’échec est explicite, sans troncature. Le téléchargement
+relit aussi la source, puis le service local écrit les octets originaux dans
+`~/Downloads` avec un nom sûr et sans écrasement. Une source indisponible échoue
+avant toute écriture. Ni le presse-papiers ni le fichier ne contiennent de
+métadonnées de l’index. Le cadre invité n’autorisant pas `allow-downloads`, le
+service local est le chemin d’enregistrement, sans modification du cœur ni du SDK.
+
 ## Usages courants
 
 - [Retrouver un artefact](browse.md) : portées, filtres et actualisation.

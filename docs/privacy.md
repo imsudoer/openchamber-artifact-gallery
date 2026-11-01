@@ -11,6 +11,13 @@ attachment bytes. It is a reconstructible cache in native `host.storage`, isolat
 by OpenChamber instance and removed by the host on uninstall. Sources stay in
 OpenCode and their original files. Do not publish private cache metadata.
 
+Copy and download re-read the source at the moment you act. Clipboard text contains
+only the artifact content, its local path or its name. Download writes the original
+bytes to `~/Downloads` with a safe, non-overwriting name; the service creates the
+folder if needed. Neither path includes index metadata such as session IDs, message
+IDs, project names, directories or timestamps. A missing source fails before
+anything is written.
+
 The service keeps at most 400 KiB of serialized metadata, evicting oldest updated
 sessions first and skipping oversized sessions. The panel restores before scanning
 and saves completed scans, including background scans while it remains open.
@@ -54,6 +61,8 @@ limits. External and relative HTML assets are not fetched.
 - Temporary preview bytes expire after two minutes, within a 64 MiB cache budget.
 - Standalone images allow 10 MiB; documents allow 20 MiB. Encoded attachments have
   a separate limit before decoding.
+- Copy fails explicitly above the host clipboard limit of 32,000 characters; it
+  never truncates.
 - Unchanged index responses omit rows using a version token.
 
 These are loading bounds, **not a total process RAM/CPU guarantee**. The

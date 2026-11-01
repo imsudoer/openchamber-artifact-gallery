@@ -12,6 +12,14 @@ octets de pièces jointes. Ce cache reconstructible utilise le stockage natif
 désinstallation. Les sources restent dans OpenCode et leurs fichiers d’origine.
 Ne publie pas les métadonnées privées du cache.
 
+La copie et le téléchargement relisent la source au moment du geste. Le
+presse-papiers ne reçoit que le contenu de l’artefact, son chemin local ou son nom.
+Le téléchargement écrit les octets originaux dans `~/Downloads` avec un nom sûr et
+sans écrasement ; le service crée le dossier si nécessaire. Aucun des deux ne
+contient de métadonnées de l’index comme les identifiants de session ou de message,
+les noms de projet, les dossiers ou les dates. Une source indisponible échoue avant
+toute écriture.
+
 Le service conserve au maximum 400 Kio de métadonnées sérialisées, évince d’abord
 les sessions les plus anciennement modifiées et ignore celles trop grosses.
 Le panneau restaure avant le scan et sauvegarde son état terminé, y compris un
@@ -55,6 +63,8 @@ Les ressources HTML externes et relatives ne sont pas chargées.
 - Ressources temporaires expirant après deux minutes, dans un cache de 64 Mio.
 - Images seules jusqu’à 10 Mio ; documents jusqu’à 20 Mio. Les pièces jointes
   encodées ont une limite distincte avant décodage.
+- La copie échoue explicitement au-delà de la limite du presse-papiers hôte de
+  32 000 caractères ; elle ne tronque jamais.
 - Les réponses d’index inchangées omettent les lignes grâce à un jeton de version.
 
 Ce ne sont **pas des garanties de RAM/CPU total**. Les mesures synthétiques sur

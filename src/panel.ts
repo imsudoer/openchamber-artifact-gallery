@@ -5,6 +5,7 @@ import type { Library } from './library';
 import { locale, setLocale, t, type Language } from './locale';
 import { chunksFor, readCache, persistCache, withCacheLease } from './cache';
 import { ProjectIcons } from './project-icons';
+import { CLIPBOARD_MAX, copyMode } from './transfer';
 
 type Item = ReturnType<Library['list']>[number];
 type Index = ReturnType<Library['index']>;
@@ -49,8 +50,8 @@ async function persistWhenSettled() {
 }
 const header = el('header', 'toolbar'), actions = el('div', 'toolbar-actions'), scopes = el('div', 'scope-tabs'), scopeContext = el('div', 'scope-context');
 const layout = el('div', 'gallery-layout'), explorer = el('nav', 'explorer'), work = el('div', 'gallery-work'), controls = el('div', 'controls');
-const notice = el('p', 'notice'), errorLine = el('p', 'error'), content = el('section', 'content'), destination = el('p', 'destination');
-notice.setAttribute('role', 'status'); errorLine.setAttribute('role', 'alert'); content.setAttribute('aria-label', 'Artefacts'); explorer.setAttribute('aria-label', 'Explorer les espaces');
+const notice = el('p', 'notice'), errorLine = el('p', 'error'), transferStatus = el('p', 'transfer-status'), content = el('section', 'content'), destination = el('p', 'destination');
+notice.setAttribute('role', 'status'); errorLine.setAttribute('role', 'alert'); transferStatus.setAttribute('role', 'status'); content.setAttribute('aria-label', 'Artefacts'); explorer.setAttribute('aria-label', 'Explorer les espaces');
 scopes.setAttribute('role', 'group'); scopes.setAttribute('aria-label', 'Portée de la galerie');
 const dialog = document.createElement('dialog'); dialog.className = 'preview-dialog'; dialog.setAttribute('aria-labelledby', 'preview-title');
 const projectMenu = el('div', 'project-menu'); projectMenu.setAttribute('popover', 'auto');
@@ -71,6 +72,33 @@ async function request(path: string, body?: unknown) {
   } finally { if (source) { const next = waiters.shift(); if (next) next(); else reads--; } }
 }
 function report(error: unknown) { errorLine.textContent = t(error instanceof Error ? error.message : 'Connexion indisponible.'); }
+const copyLabels = { content: 'Copier le contenu', path: 'Copier le chemin', reference: 'Copier la référence' } as const;
+const copyAriaLabels = { content: 'Copier le contenu de {title}', path: 'Copier le chemin de {title}', reference: 'Copier la référence de {title}' } as const;
+const copyLabel = (item: Item) => t(copyLabels[copyMode(item)]);
+const copyAria = (item: Item) => t(copyAriaLabels[copyMode(item)], { title: item.title });
+async function copyArtifact(item: Item, status: HTMLElement, errors: HTMLElement) {
+  status.textContent = t('Copie en cours…'); errors.textContent = '';
+  try {
+    const payload = await request('/copy?id=' + item.id);
+    if (payload.text.length > CLIPBOARD_MAX) throw Error('Contenu trop volumineux pour le presse-papiers ({count} caractères maximum).');
+    try { await host.writeClipboard(payload.text); }
+    catch { throw Error('Copie impossible : le presse-papiers a refusé le contenu.'); }
+    status.textContent = t(payload.mode === 'content' ? 'Contenu copié.' : payload.mode === 'path' ? 'Chemin copié.' : 'Référence copiée.');
+  } catch (error) {
+    status.textContent = '';
+    errors.textContent = t(error instanceof Error ? error.message : 'Copie impossible : le presse-papiers a refusé le contenu.', { count: CLIPBOARD_MAX });
+  }
+}
+async function downloadArtifact(item: Item, status: HTMLElement, errors: HTMLElement) {
+  status.textContent = t('Téléchargement…'); errors.textContent = '';
+  try {
+    const saved = await request('/download?id=' + item.id, {});
+    status.textContent = t('Enregistré dans Téléchargements : {name}.', { name: saved.name });
+  } catch (error) {
+    status.textContent = '';
+    errors.textContent = t(error instanceof Error ? error.message : 'Téléchargement impossible.');
+  }
+}
 const closeDialog = () => dialog.close();
 dialog.addEventListener('close', () => { modalVersion++; activePreview = null; detail = null; dialog.replaceChildren(); scheduleThumbnails(); });
 dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closeDialog(); } });
@@ -80,7 +108,7 @@ function filters() {
 }
 function resetFilters() { query = ''; type = 'all'; page = 1; search.update({ value: '' }); typePicker.update({ value: 'all' }); clearTimeout(searchTimer); }
 function changeView() {
-  viewEpoch++; version = ''; clearThumbnails(); content.replaceChildren(el('p', 'source-note', t('Chargement des références…')));
+  viewEpoch++; version = ''; transferStatus.textContent = ''; clearThumbnails(); content.replaceChildren(el('p', 'source-note', t('Chargement des références…')));
   renderChrome(); void loadIndex();
 }
 function setScope(value: typeof scope) { scope = value; if (value === 'all') project = 'all'; resetFilters(); changeView(); }
@@ -130,7 +158,7 @@ function mount() {
   search = mountSearchField(searchSlot, { value: '', label: 'Rechercher les artefacts', placeholder: 'Rechercher', onChange(value) { query = value.slice(0, 1000); search.update({ value: query }); page = 1; clearTimeout(searchTimer); searchTimer = setTimeout(changeView, 180); } });
   typePicker = mountSelect(typeSlot, { value: type, options: [{ id: 'all', label: 'Tous les types' }, ...Object.entries(kinds).map(([id, label]) => ({ id, label }))], onChange(value) { type = value; page = 1; typePicker.update({ value }); changeView(); } });
   typeSlot.querySelector('button')?.setAttribute('aria-label', 'Filtrer par type');
-  work.append(controls, notice, errorLine, content); layout.append(explorer, work);
+  work.append(controls, notice, errorLine, transferStatus, content); layout.append(explorer, work);
   app.replaceChildren(header, scopes, scopeContext, layout, destination, projectMenu, dialog); mounted = true; renderChrome();
 }
 async function loadIndex() {
@@ -177,7 +205,7 @@ async function refresh(force = false) {
 }
 function followContext() {
   if (!mounted) return;
-  closeDialog(); resetFilters(); result = null; viewEpoch++; version = ''; clearThumbnails(); content.replaceChildren(); renderChrome();
+  closeDialog(); resetFilters(); result = null; viewEpoch++; version = ''; transferStatus.textContent = ''; clearThumbnails(); content.replaceChildren(); renderChrome();
   clearTimeout(contextTimer); contextTimer = setTimeout(() => void loadIndex(), 0);
 }
 document.addEventListener('visibilitychange', () => { if (!mounted) return; scheduleThumbnails(); if (document.visibilityState === 'visible') void refresh(); else clearTimeout(timer); });
@@ -224,7 +252,13 @@ function renderContent() {
     const meta = el('div', 'artifact-meta'), time = document.createElement('time'); time.dateTime = date.toISOString(); time.textContent = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }); time.title = date.toLocaleString(locale);
     const session = el('span', '', item.sessionTitle); session.title = item.sessionTitle; meta.append(time, session);
     const foot = el('div', 'artifact-foot'), source = button(spaceName(item), () => setProject(item.projectId), 'artifact-project'), add = button('+', () => void attach(item), 'quick-attach');
-    add.setAttribute('aria-label', t('Ajouter {title} au message', { title: item.title })); add.title = t('Ajouter au brouillon actif'); add.disabled = !context.session; foot.append(source, add); card.append(open, meta, foot); grid!.append(card);
+    add.setAttribute('aria-label', t('Ajouter {title} au message', { title: item.title })); add.title = t('Ajouter au brouillon actif'); add.disabled = !context.session; foot.append(source, add);
+    const transfer = el('div', 'artifact-transfer');
+    const copy = button(t('Copier'), () => void copyArtifact(item, transferStatus, errorLine), 'artifact-action');
+    copy.setAttribute('aria-label', copyAria(item)); copy.title = copyAria(item);
+    const download = button(t('Télécharger'), () => void downloadArtifact(item, transferStatus, errorLine), 'artifact-action');
+    download.setAttribute('aria-label', t('Télécharger {title}', { title: item.title })); download.title = download.getAttribute('aria-label')!;
+    transfer.append(copy, download); card.append(open, meta, foot, transfer); grid!.append(card);
     if (settings.previews === 'visible' && (item.kind === 'page' || item.kind === 'image')) observer.observe(thumb);
   }
   const pagination = el('div', 'pagination');
@@ -278,10 +312,16 @@ function showDialog() { if (!dialog.open) dialog.showModal(); scheduleThumbnails
 async function openDetail(item: Item) {
   detail = item; dialogHeader(item.title);
   const body = el('div', 'dialog-body'), preview = el('div', 'expanded-preview'), details = el('aside', 'details'), list = el('dl');
+  const dialogStatus = el('p', 'transfer-status'), dialogError = el('p', 'error');
+  dialogStatus.setAttribute('role', 'status'); dialogError.setAttribute('role', 'alert');
   for (const [label, value] of [['Espace', spaceName(item)], ['Session', item.sessionTitle], ['Création', new Date(item.createdAt).toLocaleString(locale)], ['Type', item.format], ['Origine', t(item.origin)], ['Source', item.path ?? `Message ${item.messageId}`], ['Dossier', item.directory ?? t('Inconnu')]]) list.append(el('dt', '', t(label)), el('dd', '', value));
   details.append(list); mountButton(details, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
   mountButton(details, { label: t('Voir la session'), variant: 'outline', size: 'sm', onClick: async () => { try { await host.openSession(item.sessionId); closeDialog(); } catch (error) { report(error); } } });
-  details.append(el('p', 'source-note', context.session ? t('Destination : {title}. Seule la référence sera ajoutée.', { title: context.session.title }) : t('Ouvre une conversation pour y ajouter cette référence.')), el('p', 'source-note', t('Aperçu depuis la source. Les anciennes demandes de réponse restent désactivées.')));
+  mountButton(details, { label: copyLabel(item), variant: 'outline', size: 'sm', onClick: () => void copyArtifact(item, dialogStatus, dialogError) });
+  details.lastElementChild?.setAttribute('aria-label', copyAria(item));
+  mountButton(details, { label: t('Télécharger'), variant: 'outline', size: 'sm', onClick: () => void downloadArtifact(item, dialogStatus, dialogError) });
+  details.lastElementChild?.setAttribute('aria-label', t('Télécharger {title}', { title: item.title }));
+  details.append(dialogStatus, dialogError, el('p', 'source-note', context.session ? t('Destination : {title}. Seule la référence sera ajoutée.', { title: context.session.title }) : t('Ouvre une conversation pour y ajouter cette référence.')), el('p', 'source-note', t('Aperçu depuis la source. Les anciennes demandes de réponse restent désactivées.')));
   preview.append(el('p', 'source-note', t('Chargement…'))); body.append(preview, details); dialog.append(body); showDialog();
   try { await display(preview, item, true); } catch (error) { if (preview.isConnected) preview.replaceChildren(el('p', 'unavailable', t(error instanceof Error ? error.message : 'Source indisponible.'))); }
 }

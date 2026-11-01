@@ -18,6 +18,22 @@ Les anciennes réponses interactives restent lisibles, mais une demande expirée
 ne peut pas être soumise à nouveau. La source est relue à l’ouverture : une
 suppression ou un déplacement peut rendre l’aperçu indisponible.
 
+## Copier ou télécharger
+
+Utilise **Copier** sur une carte ou dans la vue détaillée. Une page rendue ou un
+HTML local copie sa source HTML ; Markdown, texte et CSV/TSV copient leur texte.
+Les images, PDF, fichiers bureautiques et autres binaires copient leur chemin
+local, ou le nom de l’artefact pour une pièce jointe sans chemin. Le
+presse-papiers accepte jusqu’à 32 000 caractères ; au-delà, l’échec est explicite,
+et un refus du presse-papiers s’affiche comme une erreur.
+
+Utilise **Télécharger** pour enregistrer les octets originaux dans ton dossier
+Téléchargements. Le nom vient du fichier d’origine ou du titre ; un nom déjà pris
+reçoit un suffixe numérique. Une page rendue enregistre sa source HTML. Une source
+supprimée ou déplacée échoue avant toute écriture. Le presse-papiers et le fichier
+téléchargé ne contiennent que le contenu de l’artefact (ou son chemin/nom), jamais
+les identifiants de session, de message, de projet ni les dates.
+
 ## Ajouter au message
 
 1. Garde la conversation destinataire active.
@@ -35,5 +51,8 @@ Clique sur la puce pour rouvrir l’artefact. Les brouillons appartiennent à
 OpenChamber et restent liés à chaque session. Explorer un autre projet ne les déplace pas.
 
 Utilise le bouton d’ajout : le glisser-déposer depuis le cadre isolé n’est pas
-pris en charge. Les pièces jointes contenant tout l’artefact et les mentions entre
-harnesses ne sont pas implémentées. [Limites de lecture](privacy.md).
+pris en charge. Les téléchargements passent par le service local de la galerie vers
+ton dossier Téléchargements ; le cadre isolé ne peut pas déclencher directement un
+téléchargement du navigateur. Les pièces jointes contenant tout l’artefact et les
+mentions entre harnesses ne sont pas implémentées.
+[Limites de lecture](privacy.md).

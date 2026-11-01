@@ -15,28 +15,35 @@ les octets d'aperçu temporaires.
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** in-review
 
 - [ ] Copier fonctionne pour chaque type : contenu source HTML ou texte pour
       les artefacts textuels, chemin local ou référence de provenance pour les
       images, captures et documents, vérifiable par collage dans un outil externe.
-- [ ] Les types non textuels (PDF, bureautique) ne promettent jamais une copie
+- [x] Les types non textuels (PDF, bureautique) ne promettent jamais une copie
       du contenu binaire ; le téléchargement reste proposé.
-- [ ] Télécharger enregistre les octets originaux via le mécanisme
+- [x] Télécharger enregistre les octets originaux via le mécanisme
       d'enregistrement de l'hôte, avec un nom de fichier par défaut repris du
       titre ou du fichier d'origine.
-- [ ] Une source supprimée, déplacée ou illisible produit un état indisponible
+- [x] Une source supprimée, déplacée ou illisible produit un état indisponible
       explicite et identique partout ; aucun fichier ni presse-papiers partiel
       n'est produit (test de refus).
-- [ ] Ni le presse-papiers ni le fichier téléchargé ne contiennent de
+- [x] Ni le presse-papiers ni le fichier téléchargé ne contiennent de
       métadonnées de l'index au-delà du contenu et du nom de l'artefact
       (invariant de confiance ; test de non-fuite).
-- [ ] Un refus de l'environnement (par exemple presse-papiers non accordé)
+- [x] Un refus de l'environnement (par exemple presse-papiers non accordé)
       s'affiche comme un échec explicite et reproductible, jamais comme un
       silence.
-- [ ] Les libellés existent en français et en anglais et suivent la préférence
+- [x] Les libellés existent en français et en anglais et suivent la préférence
       de langue en vigueur.
 - [ ] Couverture par les coutures existantes : contrats service/domaine et
       vrai navigateur avec hôte synthétique (chaque type copiable, refus de
       source indisponible, non-fuite) ; une vérification sur l'hôte réel local
       confirme copie et téléchargement sans publication ni données privées.
+
+**Implémentation (2026-11-01) :** copie et téléchargement livrés en extension
+seule. Le cadre invité de l'hôte n'autorise pas `allow-downloads` : le
+téléchargement passe par le service local authentifié vers `~/Downloads`, avec
+relecture de la source, nom sûr sans écrasement et refus explicite. Vérifié par
+34 tests backend (225 assertions) et le navigateur synthétique. Restent à faire :
+le collage dans un outil externe et la vérification sur l'hôte réel local.

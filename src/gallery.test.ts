@@ -94,6 +94,91 @@ test('index is metadata-only, refresh preserves failures, preview reads the curr
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('copy reads the current source, refuses missing files and leaks no index metadata', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gallery-copy-'));
+  try {
+    const document = join(dir, 'report.md'), image = join(dir, 'shot.png');
+    await writeFile(document, 'First version');
+    await writeFile(image, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    let source: any = message([render('<h1>Private HTML body</h1>'), { type: 'text', text: `[Report](${document}) [Shot](${image})` }]);
+    const api = async (path: string) => {
+      if (path === '/api/project') return [];
+      if (path.startsWith('/api/session?')) return { data: [{ id: 'ses_copy', title: 'Copy session', location: { directory: dir }, time: { updated: 1 } }], cursor: {} };
+      if (path.includes('/message?')) return { data: [source], cursor: {} };
+      if (path.includes('/message/')) { if (!source) throw Error('Deleted'); return { data: source }; }
+      return { data: { id: 'ses_copy' } };
+    };
+    const library = new Library(async () => api);
+    await library.sync([]); await library.settled();
+    const page = library.list().find(a => a.kind === 'page')!, file = library.list().find(a => a.path === document)!, shot = library.list().find(a => a.path === image)!;
+    expect(await library.copy(page.id)).toEqual({ mode: 'content', text: '<h1>Private HTML body</h1>' });
+    expect(await library.copy(file.id)).toEqual({ mode: 'content', text: 'First version' });
+    expect(await library.copy(shot.id)).toEqual({ mode: 'path', text: image });
+    await writeFile(document, 'Updated version');
+    expect(await library.copy(file.id)).toEqual({ mode: 'content', text: 'Updated version' });
+    const copied = JSON.stringify([await library.copy(page.id), await library.copy(file.id), await library.copy(shot.id)]);
+    for (const secret of ['ses_copy', 'msg_1', 'Copy session', 'createdAt', 'http://']) expect(copied).not.toContain(secret);
+    await rm(document); await expect(library.copy(file.id)).rejects.toThrow('introuvable');
+    await rm(image); await expect(library.copy(shot.id)).rejects.toThrow('introuvable');
+    source = message([]); await expect(library.copy(page.id)).rejects.toThrow('message source');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('copy of an attachment without a path returns only its name', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gallery-copy-attachment-'));
+  try {
+    const upload = { id: 'msg_upload', type: 'user', time: { created: 1 }, files: [{ data: 'aGVsbG8=', mime: 'image/png', name: 'Capture.png' }] };
+    const api = async (path: string) => {
+      if (path === '/api/project') return [];
+      if (path.startsWith('/api/session?')) return { data: [{ id: 'ses_upload', title: 'Upload', location: { directory: dir }, time: { updated: 1 } }], cursor: {} };
+      if (path.includes('/message?')) return { data: [upload], cursor: {} };
+      if (path.includes('/message/')) return { data: upload };
+      return { data: { id: 'ses_upload' } };
+    };
+    const library = new Library(async () => api);
+    await library.sync([]); await library.settled();
+    const item = library.list()[0];
+    expect(await library.copy(item.id)).toEqual({ mode: 'reference', text: 'Capture.png' });
+    expect(JSON.stringify(await library.copy(item.id))).not.toContain('aGVsbG8=');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('copy refuses text above the host clipboard limit instead of truncating', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gallery-copy-limit-'));
+  try {
+    const document = join(dir, 'large.txt');
+    await writeFile(document, 'x'.repeat(32_001));
+    const api = async (path: string) => {
+      if (path === '/api/project') return [];
+      if (path.startsWith('/api/session?')) return { data: [{ id: 'ses_large', title: 'Large', location: { directory: dir }, time: { updated: 1 } }], cursor: {} };
+      if (path.includes('/message?')) return { data: [message([{ type: 'text', text: `[Large](${document})` }])], cursor: {} };
+      if (path.includes('/message/')) return { data: message([{ type: 'text', text: `[Large](${document})` }]) };
+      return { data: { id: 'ses_large' } };
+    };
+    const library = new Library(async () => api);
+    await library.sync([]); await library.settled();
+    await expect(library.copy(library.list()[0].id)).rejects.toThrow('presse-papiers');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('copy refuses text that is not UTF-8 instead of replacing bytes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gallery-copy-utf8-'));
+  try {
+    const document = join(dir, 'binary.txt');
+    await writeFile(document, Buffer.from([0xff, 0xfe, 0x00]));
+    const api = async (path: string) => {
+      if (path === '/api/project') return [];
+      if (path.startsWith('/api/session?')) return { data: [{ id: 'ses_binary', title: 'Binary', location: { directory: dir }, time: { updated: 1 } }], cursor: {} };
+      if (path.includes('/message?')) return { data: [message([{ type: 'text', text: `[Binary](${document})` }])], cursor: {} };
+      if (path.includes('/message/')) return { data: message([{ type: 'text', text: `[Binary](${document})` }]) };
+      return { data: { id: 'ses_binary' } };
+    };
+    const library = new Library(async () => api);
+    await library.sync([]); await library.settled();
+    await expect(library.copy(library.list()[0].id)).rejects.toThrow('UTF-8');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('scoped index separates managed Chats from unknown sources and replaces pages', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gallery-scopes-'));
   try {
