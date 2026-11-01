@@ -44,6 +44,8 @@ les octets d'aperçu temporaires.
 **Implémentation (2026-11-01) :** copie et téléchargement livrés en extension
 seule. Le cadre invité de l'hôte n'autorise pas `allow-downloads` : le
 téléchargement passe par le service local authentifié vers `~/Downloads`, avec
-relecture de la source, nom sûr sans écrasement et refus explicite. Vérifié par
-34 tests backend (225 assertions) et le navigateur synthétique. Restent à faire :
-le collage dans un outil externe et la vérification sur l'hôte réel local.
+relecture de la source, nom sûr sans écrasement et refus explicite. Pour une
+pièce jointe sans chemin local, la référence copiée est le nom de l'artefact,
+seule donnée autorisée par l'invariant de non-fuite. Vérifié par 34 tests backend
+(225 assertions) et le navigateur synthétique. Restent à faire : le collage dans
+un outil externe et la vérification sur l'hôte réel local.
