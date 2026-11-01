@@ -17,8 +17,9 @@ bornes de chargement existantes s'appliquent sans régression.
 
 - [ ] Le visualiseur s'ouvre en plein écran depuis une carte et depuis la vue
       détaillée, et se referme en restituant exactement le contexte antérieur.
-- [ ] La « dernière version » par ressource est résolue à l'ouverture ; la date
-      et la provenance du contenu affiché sont visibles.
+- [ ] La « dernière version » par ressource est résolue à l'ouverture : chemin
+      normalisé pour les fichiers, titre exact dans la portée pour les pages
+      immuables, aucun regroupement des pièces jointes ; date et provenance visibles.
 - [ ] Les filtres « dernière version » fonctionnent par type de ressource, par
       projet et en global, et se combinent avec la portée en cours.
 - [ ] L'état du visualiseur persiste localement (périmètre de l'instance) :
