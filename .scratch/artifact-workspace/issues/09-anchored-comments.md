@@ -63,7 +63,7 @@ toujours la vue détaillée, une puce avec `annotationId` rouvre le visualiseur
 sur l'artefact exact et révèle l'ancre.
 
 Vérifié par `bun test` (47 tests, 294 assertions, dont `src/annotations.test.ts`),
-`bun run build` (`panel/main.js` 387 611 octets), `bun run docs:build`, la suite
+`bun run build` (`panel/main.js` 387 844 octets), `bun run docs:build`, la suite
 navigateur compilée avec hôte synthétique (sélection réelle dans la page, marque
 peinte, création/édition/suppression, référence `attach` bornée sans
 `prompt`/`send`/`compose`, réouverture sur l'ancre avec révélation, puce
@@ -76,4 +76,7 @@ de l'API Highlight — sans eux la liste ne prétend pas qu'une ancre est perdue
 la liste relit une clé par annotation (plafond 500, quota d'instance partagé
 avec le cache) ; le plafond et les refus de taille sont couverts par les tests
 purs, pas par 500 écritures navigateur ; pas de vérification visuelle sur l'hôte
-réel, ni Safari, Firefox ou mobile.
+réel, ni Safari, Firefox ou mobile. L’intégration `5a1a0fc` (réparation
+visuelle du billet 06 : pagination du visualiseur, état indisponible) a été
+fusionnée après la première vérification ; `bun test`, le build, la suite
+navigateur, le benchmark et le site ont été repassés sur l’arbre fusionné.

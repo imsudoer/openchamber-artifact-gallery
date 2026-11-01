@@ -596,6 +596,15 @@ try {
       await viewerDialog.waitFor();
     };
     const scopeButton = (name: string) => viewerDialog.getByRole('group', { name: 'Portée du visualiseur' }).getByRole('button', { name, exact: true });
+    const contrast = (a: string, b: string) => {
+      const lum = (rgb: string) => { const [r, g, bl] = (rgb.match(/\d+/g) ?? []).map(Number).map(value => { const c = value / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05);
+    };
+    const pager = viewerDialog.locator('.viewer-pager');
+    const pagerFits = () => pager.evaluate(node => node.scrollWidth <= node.clientWidth);
+    const pagerLine = () => pager.locator('span').evaluate(node => node.getClientRects().length);
+    const latestButton = viewerDialog.getByRole('button', { name: 'Dernière version', exact: true });
+    const latestStyle = () => latestButton.evaluate(node => { const s = getComputedStyle(node); return { pressed: node.getAttribute('aria-pressed'), bg: s.backgroundColor, color: s.color, shadow: s.boxShadow }; });
 
     // Full-panel viewer from a card: latest version resolved, date and provenance visible.
     await openCardViewer();
@@ -608,6 +617,16 @@ try {
     assert(provenance.includes('Atelier') && provenance.includes('Dessiner le réseau'));
     assert.equal(await viewerDialog.locator('.viewer-item').count(), 4);
     assert.equal(await viewerDialog.locator('.viewer-item').filter({ hasText: 'Capture absente' }).count(), 2);
+    assert.equal(await pagerFits(), true);
+    assert.equal(await pagerLine(), 1);
+
+    // The pressed latest toggle matches the selected scope tone and keeps an accent outline.
+    const pressed = await latestStyle();
+    const selectedScope = await viewerDialog.getByRole('group', { name: 'Portée du visualiseur' }).locator('[aria-pressed="true"]').evaluate(node => getComputedStyle(node).backgroundColor);
+    assert.equal(pressed.pressed, 'true');
+    assert.equal(pressed.bg, selectedScope);
+    assert.notEqual(pressed.shadow, 'none');
+    assert(contrast(pressed.color, pressed.bg) >= 4.5);
 
     // Scope changes re-resolve the latest version: the project has a newer page with the same normalized title.
     await scopeButton('Projet').click();
@@ -622,8 +641,12 @@ try {
     await viewerDialog.getByRole('button', { name: 'Filtrer par type' }).click();
     await viewerDialog.getByRole('option', { name: 'Images', exact: true }).click();
     await viewerFrame.waitForFunction(() => document.querySelectorAll('.viewer-item').length === 2);
-    await viewerDialog.getByRole('button', { name: 'Dernière version', exact: true }).click();
+    await latestButton.click();
     await viewerFrame.waitForFunction(() => document.querySelectorAll('.viewer-item').length === 3);
+    await viewer.mouse.move(0, 0);
+    const resting = await latestStyle();
+    assert.equal(resting.pressed, 'false');
+    assert.notEqual(resting.bg, pressed.bg);
 
     // Closing restores focus, and the viewer filters survive a panel reload.
     await viewer.keyboard.press('Escape');
@@ -645,7 +668,14 @@ try {
     await viewerDialog.getByRole('option', { name: 'Tous les types', exact: true }).click();
     await viewerFrame.waitForFunction(() => document.querySelectorAll('.viewer-item').length === 7);
     await viewerDialog.locator(`.viewer-item[data-id="${'1'.repeat(64)}"]`).click();
-    await viewerDialog.getByText('Fichier source introuvable.', { exact: true }).waitFor();
+    const unavailable = viewerDialog.locator('.viewer-unavailable');
+    await unavailable.waitFor();
+    assert.equal(await unavailable.getAttribute('role'), 'alert');
+    assert.equal(await unavailable.locator('svg').count(), 1);
+    const errorStyle = await unavailable.evaluate(node => { const s = getComputedStyle(node); return { color: s.color, bg: s.backgroundColor, border: s.borderTopColor }; });
+    assert.equal(errorStyle.color, 'rgb(221, 119, 119)');
+    assert.notEqual(errorStyle.bg, 'rgba(0, 0, 0, 0)');
+    assert.equal(errorStyle.border, 'rgb(221, 119, 119)');
     assert.equal(await viewerDialog.locator('.viewer-preview .page-frame').count(), 0);
 
     // Opened from the detail view, Escape restores that detail view and its focus.
@@ -673,14 +703,30 @@ try {
     assert.equal(await animation(), '0s');
     await viewer.emulateMedia({ reducedMotion: 'no-preference' });
 
-    // A narrow panel keeps the viewer inside the viewport with a single stacked column.
+    // A narrow panel keeps the viewer and its footer inside the viewport with a single stacked column.
+    await viewer.setViewportSize({ width: 760, height: 800 });
+    assert.equal(await pagerFits(), true);
+    assert.equal(await pagerLine(), 1);
     await viewer.setViewportSize({ width: 360, height: 800 });
     assert.equal(await viewerFrame.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
     const narrow = await viewerDialog.boundingBox();
     assert(narrow && narrow.width <= 360 && narrow.height <= 800);
     assert.equal(await viewerDialog.getByRole('button', { name: 'Fermer', exact: true }).isVisible(), true);
     assert.equal(await viewerDialog.locator('.viewer-body').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1);
+    assert.equal(await pager.isVisible(), true);
+    assert.equal(await pagerFits(), true);
+    assert.equal(await pagerLine(), 1);
     await viewer.setViewportSize({ width: 1180, height: 800 });
+
+    // Light theme keeps the same footer fit and a visible pressed toggle.
+    await viewer.evaluate(() => (window as any).ready(true));
+    await viewerFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(250, 250, 250)');
+    assert.equal(await pagerFits(), true);
+    const lightPressed = await latestStyle();
+    assert.equal(lightPressed.pressed, 'true');
+    assert(contrast(lightPressed.color, lightPressed.bg) >= 4.5);
+    await viewer.evaluate(() => (window as any).ready(false));
+    await viewerFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(23, 23, 23)');
 
     // Ticket 02 actions are reused inside the viewer.
     await viewerDialog.locator('[data-focus="viewer:menu"]').click();
