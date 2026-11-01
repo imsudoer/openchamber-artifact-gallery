@@ -20,17 +20,19 @@ files may no longer be available.
 
 ## Copy or download
 
-Use **Copy** on a card or in the detail view. Rendered pages and local HTML copy
-their HTML source; Markdown, text and CSV/TSV copy their text. Images, PDF, Office
-and other binary files copy their local path, or the artifact name for an attachment
-with no path. The clipboard accepts up to 32,000 characters; longer content fails
-explicitly, and a clipboard refusal is shown as an error.
+Open a card's actions menu, or the detail view's, and choose **Copy**. Rendered
+pages and local HTML copy their HTML source; Markdown, text and CSV/TSV copy
+their text. Images, PDF, Office and other binary files copy their local path, or
+the artifact name for an attachment with no path. The clipboard accepts up to
+32,000 characters; longer content fails explicitly, and a clipboard refusal is
+shown as an error.
 
-Use **Download** to save the original bytes to your Downloads folder. The name comes
-from the original file or the title; an existing name gets a numeric suffix. A
-rendered page saves its HTML source. A missing or moved source fails before any file
-is written. The clipboard and the downloaded file contain only the artifact content
-(or its path/name), never session, message, project or timestamp metadata.
+Choose **Download** in the same menu to save the original bytes to your
+Downloads folder. The name comes from the original file or the title; an
+existing name gets a numeric suffix. A rendered page saves its HTML source. A
+missing or moved source fails before any file is written. The clipboard and the
+downloaded file contain only the artifact content (or its path/name), never
+session, message, project or timestamp metadata.
 
 ## Add it to your message
 

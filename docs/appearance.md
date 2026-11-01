@@ -23,6 +23,23 @@ for the current theme. This is best effort: missing images or host authenticatio
 requirements keep the initial. Turning it off releases images and stops requests.
 Only this preference is saved; image bytes stay in memory.
 
+## Artifact actions and keyboard
+
+Each card keeps one primary action visible — **Add to message** — and groups
+**Copy**, **Download** and (in the detail view) **View session** in a single
+overflow menu. Actions use inline line icons that inherit the host colors in light
+and dark themes; no raster image or emoji stands in for a control.
+
+Everything is reachable from the keyboard. `Tab` moves between controls, `Enter` or
+`Space` activates them, arrow keys move inside the actions menu, and `Escape` closes
+it. Focus returns to the control that opened a menu, a preview or a settings dialog,
+including after the gallery repaints a scope, a space or a page. Action results are
+announced through polite status and alert regions, and a compact **Last read** line
+shows when the index was last refreshed.
+
+Hover and focus transitions are short and subtle. With the host's reduced-motion
+preference, transitions and animations are disabled.
+
 ## Choose a language
 
 Open **Gallery settings → Language**:

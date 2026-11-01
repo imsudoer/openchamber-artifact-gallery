@@ -1,6 +1,7 @@
 import { connectHost, type HostReadyContext, type AttachIssueRequest } from '@openchamber/sdk';
-import { applyHostReady, mountButton, mountSearchField, mountSelect } from '@openchamber/sdk/ui';
+import { applyHostReady, mountButton, mountMenu, mountSearchField, mountSelect } from '@openchamber/sdk/ui';
 import { fontCss, previewDocument, previewThemeMessage } from './preview';
+import { icon, type IconName } from './icons';
 import type { Library } from './library';
 import { locale, setLocale, t, type Language } from './locale';
 import { chunksFor, readCache, persistCache, withCacheLease } from './cache';
@@ -15,6 +16,7 @@ const host = connectHost(), app = document.getElementById('app')!;
 const fonts = document.createElement('style'); fonts.textContent = fontCss; document.head.append(fonts);
 const el = (tag: string, className = '', text = '') => { const node = document.createElement(tag); node.className = className; node.textContent = text; return node; };
 const button = (label: string, action: () => void, className = '') => { const node = document.createElement('button'); node.type = 'button'; node.className = className; node.textContent = label; node.onclick = action; return node; };
+const iconButton = (name: IconName, label: string, action: () => void, className = 'icon-button') => { const node = button('', action, className); node.setAttribute('aria-label', label); node.title = label; node.append(icon(name)); return node; };
 const kinds: Record<string, string> = { page: 'Pages inline', image: 'Images', document: 'Documents', table: 'Tableaux' };
 let context: HostReadyContext, initialized = false, mounted = false;
 let items: Item[] = [], spaces: NonNullable<Index['spaces']> = [], result: Index | null = null;
@@ -24,7 +26,7 @@ const projectIcons = new ProjectIcons(request);
 let iconProjects = new Set<string>();
 let lastSync = 0, refreshing = false, fetching = false, pending = false, viewEpoch = 0, version = '', generation = 0;
 let timer: ReturnType<typeof setTimeout>, searchTimer: ReturnType<typeof setTimeout>, contextTimer: ReturnType<typeof setTimeout>;
-let saveQueue = Promise.resolve(), pendingFocus = '';
+let saveQueue = Promise.resolve(), pendingFocus = '', returnFocus: HTMLElement | null = null;
 let pendingItem: string | null = null;
 let modalVersion = 0, activePreview: HTMLIFrameElement | null = null;
 let detail: Item | null = null;
@@ -50,13 +52,16 @@ async function persistWhenSettled() {
 }
 const header = el('header', 'toolbar'), actions = el('div', 'toolbar-actions'), scopes = el('div', 'scope-tabs'), scopeContext = el('div', 'scope-context');
 const layout = el('div', 'gallery-layout'), explorer = el('nav', 'explorer'), work = el('div', 'gallery-work'), controls = el('div', 'controls');
-const notice = el('p', 'notice'), errorLine = el('p', 'error'), transferStatus = el('p', 'transfer-status'), content = el('section', 'content'), destination = el('p', 'destination');
-notice.setAttribute('role', 'status'); errorLine.setAttribute('role', 'alert'); transferStatus.setAttribute('role', 'status'); content.setAttribute('aria-label', 'Artefacts'); explorer.setAttribute('aria-label', 'Explorer les espaces');
+const notice = el('p', 'notice'), errorLine = el('p', 'error'), transferStatus = el('p', 'transfer-status'), content = el('section', 'content'), destination = el('p', 'destination'), footer = el('footer', 'gallery-footer'), lastRead = el('p', 'last-read');
+notice.setAttribute('role', 'status'); errorLine.setAttribute('role', 'alert'); transferStatus.setAttribute('role', 'status');
+errorLine.setAttribute('aria-atomic', 'true'); transferStatus.setAttribute('aria-live', 'polite'); transferStatus.setAttribute('aria-atomic', 'true');
+content.setAttribute('aria-label', 'Artefacts'); explorer.setAttribute('aria-label', 'Explorer les espaces');
 scopes.setAttribute('role', 'group'); scopes.setAttribute('aria-label', 'Portée de la galerie');
 const dialog = document.createElement('dialog'); dialog.className = 'preview-dialog'; dialog.setAttribute('aria-labelledby', 'preview-title');
-const projectMenu = el('div', 'project-menu'); projectMenu.setAttribute('popover', 'auto');
+const projectMenu = el('div', 'project-menu'); projectMenu.id = 'project-menu'; projectMenu.setAttribute('popover', 'auto');
 const exploreButton = button('Explorer', () => projectMenu.showPopover(), 'plain-button explore-button');
-projectMenu.addEventListener('toggle', () => renderSpaces(projectMenu));
+exploreButton.setAttribute('aria-haspopup', 'true'); exploreButton.setAttribute('aria-controls', 'project-menu'); exploreButton.setAttribute('aria-expanded', 'false');
+projectMenu.addEventListener('toggle', () => { exploreButton.setAttribute('aria-expanded', String(projectMenu.matches(':popover-open'))); renderSpaces(projectMenu); });
 let search: ReturnType<typeof mountSearchField>, typePicker: ReturnType<typeof mountSelect>, settingsButton: ReturnType<typeof mountButton>, refreshButton: ReturnType<typeof mountButton>;
 
 // Bound source reads across thumbnails and the expanded preview, including resource chunks.
@@ -73,9 +78,7 @@ async function request(path: string, body?: unknown) {
 }
 function report(error: unknown) { errorLine.textContent = t(error instanceof Error ? error.message : 'Connexion indisponible.'); }
 const copyLabels = { content: 'Copier le contenu', path: 'Copier le chemin', reference: 'Copier la référence' } as const;
-const copyAriaLabels = { content: 'Copier le contenu de {title}', path: 'Copier le chemin de {title}', reference: 'Copier la référence de {title}' } as const;
 const copyLabel = (item: Item) => t(copyLabels[copyMode(item)]);
-const copyAria = (item: Item) => t(copyAriaLabels[copyMode(item)], { title: item.title });
 async function copyArtifact(item: Item, status: HTMLElement, errors: HTMLElement) {
   status.textContent = t('Copie en cours…'); errors.textContent = '';
   try {
@@ -99,17 +102,56 @@ async function downloadArtifact(item: Item, status: HTMLElement, errors: HTMLEle
     errors.textContent = t(error instanceof Error ? error.message : 'Téléchargement impossible.');
   }
 }
+async function openSession(item: Item) {
+  try { await host.openSession(item.sessionId); closeDialog(); }
+  catch (error) { report(error); }
+}
+/** One overflow per artifact: copy, download, and the session link in the detail view. */
+function artifactMenu(root: HTMLElement, item: Item, surface: 'card' | 'detail', status: HTMLElement, errors: HTMLElement) {
+  const label = t('Plus d’actions pour {title}', { title: item.title });
+  mountMenu(root, {
+    label, variant: 'ghost', size: 'sm',
+    items: [
+      { id: 'copy', label: copyLabel(item) },
+      { id: 'download', label: t('Télécharger') },
+      ...(surface === 'detail' ? [{ id: 'session', label: t('Voir la session') }] : []),
+    ],
+    onSelect: id => { if (id === 'copy') void copyArtifact(item, status, errors); else if (id === 'download') void downloadArtifact(item, status, errors); else void openSession(item); },
+  });
+  const trigger = root.lastElementChild!.querySelector('button')!;
+  trigger.classList.add('icon-button', 'overflow-trigger');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.prepend(icon('more'));
+  trigger.querySelector('span')?.classList.add('visually-hidden');
+  trigger.title = label;
+}
 const closeDialog = () => dialog.close();
-dialog.addEventListener('close', () => { modalVersion++; activePreview = null; detail = null; dialog.replaceChildren(); scheduleThumbnails(); });
+dialog.addEventListener('close', () => {
+  const target = returnFocus, itemId = detail?.id; returnFocus = null;
+  modalVersion++; activePreview = null; detail = null; dialog.replaceChildren(); scheduleThumbnails();
+  if (document.activeElement !== document.body) return;
+  (target?.isConnected ? target : itemId ? content.querySelector<HTMLElement>(`[data-focus="card:${itemId}"]`) : null)?.focus({ preventScroll: true });
+});
 dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closeDialog(); } });
 
 function filters() {
   return new URLSearchParams({ scope, project, type, q: query, page: String(page), size: String(settings.pageSize), ...(context.session ? { session: context.session.id } : {}), ...(context.directory ? { directory: context.directory } : {}) });
 }
 function resetFilters() { query = ''; type = 'all'; page = 1; search.update({ value: '' }); typePicker.update({ value: 'all' }); clearTimeout(searchTimer); }
+function focusKey() { const node = document.activeElement; return node instanceof HTMLElement ? node.closest<HTMLElement>('[data-focus]')?.dataset.focus ?? '' : ''; }
+/** Repaints without losing the keyboard position; a removed control falls back to body. */
+function rerender(contentToo = false) {
+  const key = pendingFocus || focusKey();
+  renderChrome(); if (contentToo) renderContent();
+  if (contentToo) pendingFocus = '';
+  if (!key || document.activeElement !== document.body) return;
+  // Host project ids are untrusted, so match the attribute value instead of building a selector.
+  [...document.querySelectorAll<HTMLElement>('[data-focus]')].find(node => node.dataset.focus === key)?.focus({ preventScroll: true });
+}
 function changeView() {
+  pendingFocus = focusKey();
   viewEpoch++; version = ''; transferStatus.textContent = ''; clearThumbnails(); content.replaceChildren(el('p', 'source-note', t('Chargement des références…')));
-  renderChrome(); void loadIndex();
+  rerender(); void loadIndex();
 }
 function setScope(value: typeof scope) { scope = value; if (value === 'all') project = 'all'; resetFilters(); changeView(); }
 function setProject(value: string) { scope = 'all'; project = value; projectMenu.hidePopover(); resetFilters(); changeView(); }
@@ -119,9 +161,12 @@ function renderSpaces(root: HTMLElement) {
   for (const space of choices) {
     const node = button('', () => setProject(space.id), 'space-button');
     node.setAttribute('aria-label', t('Explorer {name}', { name: space.name })); node.setAttribute('aria-pressed', String(scope === 'all' && project === space.id));
-    const icon = el('span', 'space-icon', space.id === 'chats' ? '◌' : space.name.slice(0, 1).toLocaleUpperCase(locale)); icon.dataset.initial = icon.textContent ?? '';
-    node.append(icon, el('span', 'space-name', space.name), el('span', 'space-count', String(space.count))); root.append(node);
-    if (iconProjects.has(space.id) && (root !== projectMenu || projectMenu.matches(':popover-open'))) projectIcons.attach(icon, space.id);
+    node.dataset.focus = 'space:' + space.id;
+    const chip = el('span', 'space-icon');
+    if (space.id === 'chats') chip.append(icon('chats', 14)); else chip.textContent = space.name.slice(0, 1).toLocaleUpperCase(locale);
+    chip.dataset.initial = space.id === 'chats' ? '' : chip.textContent ?? '';
+    node.append(chip, el('span', 'space-name', space.name), el('span', 'space-count', String(space.count))); root.append(node);
+    if (iconProjects.has(space.id) && (root !== projectMenu || projectMenu.matches(':popover-open'))) projectIcons.attach(chip, space.id);
   }
   projectIcons.prune();
 }
@@ -139,10 +184,12 @@ function renderChrome() {
   scopes.replaceChildren();
   for (const [id, label, count] of [['session', 'Session', result?.context.sessionCount], ['space', middle, result?.context.spaceCount], ['all', 'Tout', result?.context.total]] as const) {
     const node = button(t(label), () => setScope(id), 'scope-tab'); node.setAttribute('aria-label', t(label)); node.setAttribute('aria-pressed', String(scope === id));
+    node.dataset.focus = 'scope:' + id;
     const number = el('span', 'scope-count', count === undefined ? '—' : String(count)); number.setAttribute('aria-hidden', 'true'); node.append(number); scopes.append(node);
   }
   const name = scope === 'session' ? context.session?.title ?? t('Aucune session active') : scope === 'space' ? (activeSpace?.kind === 'unknown' ? t('Sources non classées') : activeSpace?.name) ?? t('Espace en cours de lecture') : project === 'all' ? t('Chats et projets') : project === 'projects' ? t('Tous les projets') : project === 'chats' ? 'Chats' : project === 'unknown' ? t('Sources non classées') : spaces.find(p => p.id === project)?.name ?? t('Espace indisponible');
-  scopeContext.replaceChildren(el('strong', '', name), el('span', '', t(scope === 'all' ? 'Exploration libre' : 'Suit la session active')));
+  const spaceNameNode = el('strong', '', name); spaceNameNode.title = name;
+  scopeContext.replaceChildren(spaceNameNode, el('span', '', t(scope === 'all' ? 'Exploration libre' : 'Suit la session active')));
   exploreButton.hidden = scope !== 'all';
   destination.textContent = context.session ? t('Ajout au brouillon · {title}', { title: context.session.title }) : t('Ouvre une conversation pour y ajouter une référence.');
   search.update({ label: t('Rechercher les artefacts'), placeholder: t(scope === 'session' ? 'Rechercher dans cette session…' : scope === 'space' ? middle === 'Chats' ? 'Rechercher dans Chats…' : 'Rechercher dans ce projet…' : 'Rechercher les artefacts…') });
@@ -159,7 +206,8 @@ function mount() {
   typePicker = mountSelect(typeSlot, { value: type, options: [{ id: 'all', label: 'Tous les types' }, ...Object.entries(kinds).map(([id, label]) => ({ id, label }))], onChange(value) { type = value; page = 1; typePicker.update({ value }); changeView(); } });
   typeSlot.querySelector('button')?.setAttribute('aria-label', 'Filtrer par type');
   work.append(controls, notice, errorLine, transferStatus, content); layout.append(explorer, work);
-  app.replaceChildren(header, scopes, scopeContext, layout, destination, projectMenu, dialog); mounted = true; renderChrome();
+  footer.append(destination, lastRead);
+  app.replaceChildren(header, scopes, scopeContext, layout, footer, projectMenu, dialog); mounted = true; renderChrome();
 }
 async function loadIndex() {
   if (fetching) { pending = true; return; }
@@ -168,7 +216,7 @@ async function loadIndex() {
     const next: Index = await request('/index?' + params);
     if (epoch !== viewEpoch) return;
     result = next; version = next.version; page = next.page;
-    if (!next.unchanged) { items = next.artifacts ?? []; spaces = next.spaces ?? []; renderChrome(); renderContent(); }
+    if (!next.unchanged) { items = next.artifacts ?? []; spaces = next.spaces ?? []; rerender(true); } else pendingFocus = '';
     const s = next.status;
     renderStatus();
     clearTimeout(timer);
@@ -181,10 +229,11 @@ function renderStatus() {
   const s = result.status;
   notice.textContent = [t('{count} artefacts', { count: result.total }), t(settings.previews === 'manual' ? 'aperçus à la demande' : '6 aperçus maximum'), ...(s.running ? [t('collecte {done}/{total}', { done: s.done, total: s.total || '…' })] : []), ...(s.failed ? [t('{count} sessions non lues', { count: s.failed })] : [])].join(' · ');
   errorLine.textContent = [s.error, result.warning, cacheWarning].filter(Boolean).map(message => t(message)).join(' · ');
+  lastRead.textContent = lastSync ? t('Dernière lecture · {time}', { time: new Date(lastSync).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) }) : '';
 }
 function updateLanguage() {
   if (!setLocale(context.locale, settings.language) || !mounted) return;
-  renderChrome(); renderContent();
+  rerender(true);
   if (dialog.open) { if (dialog.classList.contains('settings-dialog')) openSettings(); else if (detail) void openDetail(detail); }
 }
 async function refresh(force = false) {
@@ -205,7 +254,7 @@ async function refresh(force = false) {
 }
 function followContext() {
   if (!mounted) return;
-  closeDialog(); resetFilters(); result = null; viewEpoch++; version = ''; transferStatus.textContent = ''; clearThumbnails(); content.replaceChildren(); renderChrome();
+  closeDialog(); resetFilters(); result = null; viewEpoch++; version = ''; transferStatus.textContent = ''; clearThumbnails(); content.replaceChildren(); rerender();
   clearTimeout(contextTimer); contextTimer = setTimeout(() => void loadIndex(), 0);
 }
 document.addEventListener('visibilitychange', () => { if (!mounted) return; scheduleThumbnails(); if (document.visibilityState === 'visible') void refresh(); else clearTimeout(timer); });
@@ -247,27 +296,25 @@ function renderContent() {
     const date = new Date(item.createdAt), label = dateLabel(date);
     if (label !== day) { day = label; const group = el('section', 'day-section'), head = el('header', 'day-heading'); head.append(el('h2', '', label), el('span', '', date.toLocaleDateString(locale))); grid = el('div', 'grid'); group.append(head, grid); content.append(group); }
     const card = el('article', 'artifact'), open = button('', () => void openDetail(item), 'artifact-open'), thumb = el('div', 'thumbnail');
-    card.dataset.id = item.id;
+    card.dataset.id = item.id; open.dataset.focus = 'card:' + item.id;
     thumb.dataset.id = item.id; thumb.dataset.format = item.format; thumb.append(el('span', 'placeholder', item.format)); open.setAttribute('aria-label', t('Ouvrir {title}', { title: item.title })); open.append(thumb, el('span', 'artifact-title', item.title)); open.title = item.title;
     const meta = el('div', 'artifact-meta'), time = document.createElement('time'); time.dateTime = date.toISOString(); time.textContent = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }); time.title = date.toLocaleString(locale);
     const session = el('span', '', item.sessionTitle); session.title = item.sessionTitle; meta.append(time, session);
-    const foot = el('div', 'artifact-foot'), source = button(spaceName(item), () => setProject(item.projectId), 'artifact-project'), add = button('+', () => void attach(item), 'quick-attach');
-    add.setAttribute('aria-label', t('Ajouter {title} au message', { title: item.title })); add.title = t('Ajouter au brouillon actif'); add.disabled = !context.session; foot.append(source, add);
-    const transfer = el('div', 'artifact-transfer');
-    const copy = button(t('Copier'), () => void copyArtifact(item, transferStatus, errorLine), 'artifact-action');
-    copy.setAttribute('aria-label', copyAria(item)); copy.title = copyAria(item);
-    const download = button(t('Télécharger'), () => void downloadArtifact(item, transferStatus, errorLine), 'artifact-action');
-    download.setAttribute('aria-label', t('Télécharger {title}', { title: item.title })); download.title = download.getAttribute('aria-label')!;
-    transfer.append(copy, download); card.append(open, meta, foot, transfer); grid!.append(card);
+    const foot = el('div', 'artifact-foot'), source = button(spaceName(item), () => setProject(item.projectId), 'artifact-project'), actions = el('div', 'artifact-actions');
+    source.title = source.textContent ?? '';
+    const add = iconButton('plus', t('Ajouter {title} au message', { title: item.title }), () => void attach(item), 'icon-button quick-attach');
+    add.disabled = !context.session;
+    add.title = context.session ? t('Ajouter au brouillon actif') : t('Ouvre une conversation pour y ajouter cette référence.');
+    foot.append(source, actions); actions.append(add); artifactMenu(actions, item, 'card', transferStatus, errorLine);
+    card.append(open, meta, foot); grid!.append(card);
     if (settings.previews === 'visible' && (item.kind === 'page' || item.kind === 'image')) observer.observe(thumb);
   }
   const pagination = el('div', 'pagination');
   for (const [label, delta] of [['Page précédente', -1], ['Page suivante', 1]] as const) {
-    const node = button(t(label), () => { page += delta; pendingFocus = t(label); changeView(); window.scrollTo(0, 0); }, 'plain-button'); node.disabled = delta < 0 ? page <= 1 : page >= (result?.pages ?? 1); pagination.append(node);
+    const node = button(t(label), () => { page += delta; changeView(); window.scrollTo(0, 0); }, 'plain-button'); node.disabled = delta < 0 ? page <= 1 : page >= (result?.pages ?? 1); node.dataset.focus = 'page:' + (delta < 0 ? 'prev' : 'next'); pagination.append(node);
     if (delta < 0) pagination.append(el('span', '', t('Page {page} / {pages} · {count} cartes', { page, pages: result?.pages ?? 1, count: items.length })));
   }
   content.append(pagination);
-  if (pendingFocus) { const label = pendingFocus; pendingFocus = ''; [...pagination.querySelectorAll('button')].find(node => node.textContent === label)?.focus({ preventScroll: true }); }
 }
 async function bytes(resource: { key: string; mime: string; size: number }, current: () => boolean) {
   const chunks: Uint8Array[] = []; let offset = 0;
@@ -306,22 +353,23 @@ async function display(root: HTMLElement, item: Item, expanded: boolean) {
 function dialogHeader(title: string) {
   modalVersion++; activePreview = null; dialog.replaceChildren(); dialog.className = 'preview-dialog';
   const head = el('header', 'dialog-header'), label = el('h2', '', title); label.id = 'preview-title'; head.append(label);
-  mountButton(head, { label: t('Fermer'), size: 'sm', variant: 'ghost', onClick: closeDialog }); dialog.append(head);
+  head.append(iconButton('close', t('Fermer'), closeDialog, 'icon-button dialog-close')); dialog.append(head);
 }
-function showDialog() { if (!dialog.open) dialog.showModal(); scheduleThumbnails(); }
+function showDialog() {
+  if (!dialog.open) { returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null; dialog.showModal(); }
+  scheduleThumbnails();
+}
 async function openDetail(item: Item) {
   detail = item; dialogHeader(item.title);
   const body = el('div', 'dialog-body'), preview = el('div', 'expanded-preview'), details = el('aside', 'details'), list = el('dl');
   const dialogStatus = el('p', 'transfer-status'), dialogError = el('p', 'error');
-  dialogStatus.setAttribute('role', 'status'); dialogError.setAttribute('role', 'alert');
+  dialogStatus.setAttribute('role', 'status'); dialogStatus.setAttribute('aria-atomic', 'true');
+  dialogError.setAttribute('role', 'alert'); dialogError.setAttribute('aria-atomic', 'true');
   for (const [label, value] of [['Espace', spaceName(item)], ['Session', item.sessionTitle], ['Création', new Date(item.createdAt).toLocaleString(locale)], ['Type', item.format], ['Origine', t(item.origin)], ['Source', item.path ?? `Message ${item.messageId}`], ['Dossier', item.directory ?? t('Inconnu')]]) list.append(el('dt', '', t(label)), el('dd', '', value));
-  details.append(list); mountButton(details, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
-  mountButton(details, { label: t('Voir la session'), variant: 'outline', size: 'sm', onClick: async () => { try { await host.openSession(item.sessionId); closeDialog(); } catch (error) { report(error); } } });
-  mountButton(details, { label: copyLabel(item), variant: 'outline', size: 'sm', onClick: () => void copyArtifact(item, dialogStatus, dialogError) });
-  details.lastElementChild?.setAttribute('aria-label', copyAria(item));
-  mountButton(details, { label: t('Télécharger'), variant: 'outline', size: 'sm', onClick: () => void downloadArtifact(item, dialogStatus, dialogError) });
-  details.lastElementChild?.setAttribute('aria-label', t('Télécharger {title}', { title: item.title }));
-  details.append(dialogStatus, dialogError, el('p', 'source-note', context.session ? t('Destination : {title}. Seule la référence sera ajoutée.', { title: context.session.title }) : t('Ouvre une conversation pour y ajouter cette référence.')), el('p', 'source-note', t('Aperçu depuis la source. Les anciennes demandes de réponse restent désactivées.')));
+  const detailActions = el('div', 'detail-actions');
+  mountButton(detailActions, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
+  artifactMenu(detailActions, item, 'detail', dialogStatus, dialogError);
+  details.append(list, detailActions, dialogStatus, dialogError, el('p', 'source-note', context.session ? t('Destination : {title}. Seule la référence sera ajoutée.', { title: context.session.title }) : t('Ouvre une conversation pour y ajouter cette référence.')), el('p', 'source-note', t('Aperçu depuis la source. Les anciennes demandes de réponse restent désactivées.')));
   preview.append(el('p', 'source-note', t('Chargement…'))); body.append(preview, details); dialog.append(body); showDialog();
   try { await display(preview, item, true); } catch (error) { if (preview.isConnected) preview.replaceChildren(el('p', 'unavailable', t(error instanceof Error ? error.message : 'Source indisponible.'))); }
 }
@@ -349,12 +397,18 @@ function openSettings() {
   }
   const row = el('label', 'setting-row'), check = document.createElement('input'); check.type = 'checkbox'; check.checked = settings.automatic; check.onchange = () => { settings.automatic = check.checked; saveSettings(); clearTimeout(timer); if (check.checked) void refresh(); };
   const iconRow = el('label', 'setting-row'), iconCheck = document.createElement('input'); iconCheck.type = 'checkbox'; iconCheck.checked = settings.projectIcons;
-  iconCheck.onchange = () => { settings.projectIcons = iconCheck.checked; saveSettings(); renderChrome(); renderSpaces(projectMenu); };
+  iconCheck.onchange = () => { settings.projectIcons = iconCheck.checked; saveSettings(); rerender(); renderSpaces(projectMenu); };
   iconRow.append(el('span', '', t('Icônes des projets')), iconCheck); body.append(iconRow);
   row.append(el('span', '', t('Actualisation automatique')), check); body.append(row, el('p', 'source-note', t('2 lectures simultanées · 6 aperçus actifs maximum · pages de 12 ou 24 cartes. Les aperçus hors écran et ceux derrière une fenêtre sont déchargés. Ces limites ne plafonnent pas la RAM totale.')), el('p', 'source-note', t('L’apparence suit les couleurs, polices et arrondis transmis par OpenChamber. Le SDK 2.5.2 ne transmet pas l’échelle ni l’espacement de l’interface ; les polices externes peuvent utiliser une police de repli.')));
   dialog.append(body); showDialog();
 }
-function saveSettings() { const snapshot = { ...settings }; saveQueue = saveQueue.catch(() => {}).then(() => host.storage.set('preferences', snapshot)); void saveQueue.catch(error => report(error)); }
+function saveSettings() {
+  const snapshot = { ...settings };
+  saveQueue = saveQueue.catch(() => {}).then(async () => {
+    try { await host.storage.set('preferences', snapshot); }
+    catch { await host.storage.set('preferences', snapshot); }
+  }).catch(() => report(Error('Réglages non enregistrés : ils restent actifs pour cette ouverture.')));
+}
 async function openPendingItem() {
   if (!mounted || !pendingItem) return;
   const id = pendingItem; pendingItem = null; const epoch = viewEpoch;
@@ -367,13 +421,13 @@ host.onItem(item => {
   pendingItem = data.artifactId; void openPendingItem();
 });
 window.addEventListener('message', event => { if (activePreview && event.source === activePreview.contentWindow && event.data?.type === 'openchamber:html-render:open-link' && typeof event.data.url === 'string' && /^https?:\/\//.test(event.data.url)) void host.openUrl(event.data.url).catch(report); });
-host.onSession(session => { if (!context) return; const changed = context.session?.id !== session?.id; context = { ...context, session }; if (changed) followContext(); else renderChrome(); });
+host.onSession(session => { if (!context) return; const changed = context.session?.id !== session?.id; context = { ...context, session }; if (changed) followContext(); else rerender(); });
 host.onDirectory(directory => { if (!context || context.directory === directory) return; context = { ...context, directory }; followContext(); });
 host.onReady(ready => {
   const changed = context && (context.session?.id !== ready.session?.id || context.directory !== ready.directory), themeChanged = context?.theme.mode !== ready.theme.mode; context = ready; applyHostReady(ready, document.documentElement);
   // The SDK sets the root to .875rem, which shrinks every rem-based size a second time.
   document.documentElement.style.fontSize = '100%'; updateLanguage();
-  if (mounted) { if (changed) followContext(); else if (themeChanged) { renderChrome(); renderSpaces(projectMenu); } for (const frame of app.querySelectorAll('iframe')) frame.contentWindow?.postMessage(previewThemeMessage(ready), '*'); return; }
+  if (mounted) { if (changed) followContext(); else if (themeChanged) { rerender(); renderSpaces(projectMenu); } for (const frame of app.querySelectorAll('iframe')) frame.contentWindow?.postMessage(previewThemeMessage(ready), '*'); return; }
   if (initialized) return; initialized = true;
   void (async () => {
     let storageError: unknown;

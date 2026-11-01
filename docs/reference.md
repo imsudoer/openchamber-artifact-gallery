@@ -54,10 +54,11 @@ and cross-harness mentions are not implemented.
 
 ### Copy and download
 
-**Copy** re-reads the source when you act. Rendered pages and local HTML copy their
-HTML source; Markdown, text and CSV/TSV copy their text. Images, PDF, Office and
-other binary files copy their local path, or the artifact name when no local path
-exists (attachments). The host clipboard accepts at most 32,000 characters; longer
+**Copy** and **Download** live in each artifact's overflow menu; **Copy** re-reads
+the source when you act. Rendered pages and local HTML copy their HTML source;
+Markdown, text and CSV/TSV copy their text. Images, PDF, Office and other binary
+files copy their local path, or the artifact name when no local path exists
+(attachments). The host clipboard accepts at most 32,000 characters; longer
 content fails explicitly and nothing is written. A clipboard refusal is shown as an
 error.
 
@@ -165,8 +166,10 @@ Heap/read counts vary by run. No total process RAM/CPU ceiling has been measured
 Verified locally: 34 backend tests / 225 assertions; compiled browser checks for
 scope retention, cross-space attachments, chip reopening, persisted preferences,
 locale priority, loaded fonts, theme tokens, isolation, stale answers, filters,
-desktop/mobile overflow, type-adaptive copy, download, missing-source refusal and
-clipboard refusal. Real OpenChamber checks observed the running service,
+desktop/mobile overflow, type-adaptive copy, download, missing-source refusal,
+clipboard refusal, concise overflow menus, inline themed icons, keyboard focus
+restoration, reduced motion, live announcements, long unbroken titles and a
+preference-write retry. Real OpenChamber checks observed the running service,
 gallery navigation, provenance attachment without sending, reopening that chip
 in the real host, and corrected 13.5px titles with Geist loaded. Linux CI also
 passed the backend, browser, loading-bound and packaged Node service checks.
