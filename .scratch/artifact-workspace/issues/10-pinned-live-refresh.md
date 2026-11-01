@@ -157,3 +157,13 @@ Vérification finale du cycle 1 : `bun test src/` (57 tests, 345 assertions),
 (1 000 références, 24 cartes, 6 iframes), site (23 pages, 390/1440 px),
 `bun test/release.ts`, `bun run release:dry-run --check` et paquet Node isolé.
 Aucune vérification sur hôte réel, Safari, Firefox ni mobile.
+
+**Réparation mobile (cycle 2, 2026-11-01) :** à 360 px, la liste horizontale des
+ressources du visualiseur s'effondrait à `clientHeight: 0` après la réparation de
+l'empilement. La media query ≤ 700 px lui donne maintenant une hauteur définie de
+9 rem, avec défilement horizontal ; le corps du visualiseur reste défilant, les
+annotations ne s'effondrent pas, les actions restent au-dessus du pager et aucun
+débordement horizontal n'apparaît. Assertion navigateur ajoutée : hauteur visible
+de `.viewer-list`, puce ressource testée au point de collision et sélectionnée par
+un vrai clic pointeur. Suite navigateur complète, `bun test src/` et le build
+repassés.
