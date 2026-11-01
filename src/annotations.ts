@@ -67,6 +67,7 @@ export function annotationReference(annotation: Annotation, target: { artifactId
     ...(annotation.anchor ? { anchor: { ...annotation.anchor } } : {}),
   };
   // The host shows a chip as `${id}: ${title}`; the id carries the artifact and the comment so two annotations never share a chip.
+  // shortcut: two annotations with the same comment on one artifact still share a chip id; upgrade if the host exposes a separate chip id.
   const id = `${target.artifactTitle} · ${annotation.comment}`.slice(0, GUEST_ATTACH_ID_MAX);
   const text = `${target.text}\nAnnotation : ${annotation.comment}\n${annotation.anchor ? `Ancre : « ${annotation.anchor.text} »` : 'Ancre : artefact entier'}`;
   if (!id.trim() || target.title.length > GUEST_ATTACH_TITLE_MAX || target.url.length > GUEST_ATTACH_URL_MAX) return null;
