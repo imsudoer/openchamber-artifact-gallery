@@ -55,5 +55,63 @@ as compatibility changes, not just dependency bumps: follow the
 [compatibility checks](docs/compatibility.md), verify affected host contracts and
 keep upstream provenance, notices and any required patch handling intact.
 
-Version changes, tags and releases are handled by the maintainer; an ordinary
-contribution does not need a version bump or release artifact.
+## Branches, versions and releases
+
+The repository follows Git Flow. `main` is production, `develop` is integration,
+and every change reaches `main` through a release or hotfix branch.
+
+| Branch | Role | Merges into |
+| --- | --- | --- |
+| `main` | Released code; the repository install target | — |
+| `develop` | Integration trunk | — |
+| `feature/<ticket>-<slug>` | One ticket | `develop` (squash) |
+| `release/vX.Y.Z` | Release window, version and changelog | `main` (merge commit) |
+| `hotfix/<slug>` | Urgent fix cut from `main` | `main` (merge commit) |
+| `release-please--branches--develop` | Automated release pull request | `develop` |
+| `release-please--branches--main` | Automated hotfix release pull request | `main` |
+
+SemVer is strict: a breaking contract or behavior change is major, a feature is
+minor, a fix is patch. Before 1.0.0 a breaking change bumps the minor
+(`bump-minor-pre-major`), so `0.3.0` becomes `0.4.0`, not `1.0.0`. Only `feat`,
+`fix`, `perf`, `revert` and breaking commits open a release. `docs` and
+`refactor` commits join the changelog of the next release; `chore`, `test`, `ci`,
+`build` and `style` commits neither trigger a release nor appear in the changelog.
+
+`package.json` is the single declared version. `.release-please-manifest.json`
+mirrors it for release-please, the tag is `vX.Y.Z`, and the top `CHANGELOG.md`
+section must match. `bun run release:dry-run --check` verifies this contract.
+
+Normal release:
+
+1. Merge feature pull requests into `develop` with conventional titles.
+2. release-please opens or updates `chore: release X.Y.Z` on `develop`. Merge it
+   when the release window opens; this is the only commit that bumps the version
+   and changelog.
+3. `release-branch.yml` cuts `release/vX.Y.Z` from that commit and opens a pull
+   request to `main`. Merge it with a merge commit.
+4. `release-tag.yml` creates the annotated tag on `main`, which triggers
+   `release.yml` to package and publish the release with that version's notes.
+   It then opens the `main` → `develop` back-merge; merge that with a merge
+   commit so release-please keeps its release marker.
+
+Hotfix: cut `hotfix/<slug>` from `main`, open a `fix:` pull request to `main`,
+merge it, then merge the patch release pull request that
+`hotfix-release-please.yml` opens on `main`. The tag workflow handles the rest.
+
+If a release window is abandoned, revert the merged release pull request on
+`develop` instead of editing the version by hand; release-please will recompute
+the next release from the reverted state.
+
+Validate a release without publishing anything:
+
+```sh
+bun run release:dry-run          # pending or prepared release, tag and changelog
+bun run release:dry-run --check  # also validates the automation contract
+bun run release:dry-run --from v0.3.0 --date 2026-11-01 --json
+```
+
+The dry-run only reads Git and repository files. It creates no tag, branch,
+commit, pull request or release, needs no token and does not change distribution
+configuration. Run it on a release branch before merging to `main`; it must leave
+`git status` unchanged. See [Development](docs/development.md) for the maintainer
+setup (PAT, branch protection and merge-commit policy).

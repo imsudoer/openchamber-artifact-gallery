@@ -11,3 +11,10 @@ artifact-workspace tickets branch off and users pin tags, switching conventions
 would strand in-flight work and pinned installs, so the shape is recorded here.
 Releases are validated by a dry-run only (ticket 01): no publication, no registry
 push, no release-configuration change is approved.
+
+Implementation (ticket 01): release-please opens release pull requests on
+`develop` with `skip-github-release`, so it never tags there. Merging the release
+pull request prepares `release/vX.Y.Z`; that branch carries the version and
+changelog to `main`, where a tag workflow creates `vX.Y.Z` and the GitHub release.
+Hotfixes use a patch release pull request on `main`. This keeps every tag on
+`main` while retaining release-please's version and changelog automation.

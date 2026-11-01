@@ -14,22 +14,37 @@ jobs:
         with:
           bun-version: 1.4.3
       - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Verify version and tests
+      - name: Verify tag, version and main lineage
         run: |
           test "$GITHUB_REF_NAME" = "v$(bun -p 'require("./package.json").version')"
+          test "$(bun -p 'require("./.release-please-manifest.json")["."]')" = "$(bun -p 'require("./package.json").version')"
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Verify tests and release contract
+        run: |
           bun test src/
+          bun test/release.ts
+          bun run release:dry-run --check
       - name: Build and verify prebuilt archive
         run: |
           bun run package "$RUNNER_TEMP/openchamber-artifact-gallery-${GITHUB_REF_NAME#v}"
           git ls-files --error-unmatch panel/main.js service/main.js
           git diff --exit-code -- panel/main.js service/main.js
           bun test/package.ts "$RUNNER_TEMP/openchamber-artifact-gallery-${GITHUB_REF_NAME#v}"
+      - name: Extract per-version release notes
+        run: |
+          bun release.ts --notes > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME"
-          "$RUNNER_TEMP/openchamber-artifact-gallery-${GITHUB_REF_NAME#v}.tar.gz"
-          "$RUNNER_TEMP/openchamber-artifact-gallery-${GITHUB_REF_NAME#v}.tar.gz.sha256"
-          --title "Artifact Gallery $GITHUB_REF_NAME"
-          --notes-file CHANGELOG.md
+        run: |
+          archive="$RUNNER_TEMP/openchamber-artifact-gallery-${GITHUB_REF_NAME#v}.tar.gz"
+          checksum="$archive.sha256"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$archive" "$checksum" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$archive" "$checksum" \
+              --title "Artifact Gallery $GITHUB_REF_NAME" \
+              --notes-file "$RUNNER_TEMP/notes.md"
+          fi
