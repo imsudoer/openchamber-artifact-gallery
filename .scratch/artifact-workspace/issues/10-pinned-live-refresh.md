@@ -31,7 +31,8 @@ version »).
 - [ ] Le rafraîchissement périodique est désactivable par préférence locale ;
       la date du dernier rafraîchissement est visible.
 - [ ] L'état de vue (défilement, zoom) et les annotations ancrées sont
-      préservés à travers un rafraîchissement ; le contenu affiché est toujours
+      préservés à travers un rafraîchissement ; une ancre disparue reste stockée
+      et est explicitement signalée introuvable ; le contenu affiché est toujours
       intégralement l'ancienne ou la nouvelle version (remplacement atomique).
 - [ ] Une source devenue indisponible affiche un état explicite, distinct d'un
       contenu valide ; aucune donnée d'aperçu périmée ne se substitue à

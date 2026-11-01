@@ -1,0 +1,81 @@
+name: Release tag
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.3
+      - name: Read the prepared version
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "tagged=true" >> "$GITHUB_OUTPUT"
+            if [ "$(git rev-list -n 1 "v$version")" = "$GITHUB_SHA" ]; then
+              echo "at_head=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "at_head=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "tagged=false" >> "$GITHUB_OUTPUT"
+            echo "at_head=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify release metadata
+        if: steps.version.outputs.tagged == 'false'
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          manifest=$(node -p "require('./.release-please-manifest.json')['.']")
+          test "$manifest" = "$version"
+          bun release.ts --notes >/dev/null
+      - name: Tag main
+        if: steps.version.outputs.tagged == 'false'
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$version" -m "v$version"
+          git push origin "v$version"
+      # release-please runs with skip-github-release on develop and main, so it
+      # never flips its own label. Mark the merged release PR here; otherwise
+      # release-please aborts every future release PR as "untagged".
+      - name: Mark the release pull request as tagged
+        if: steps.version.outputs.tagged == 'false' || steps.version.outputs.at_head == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          gh label create "autorelease: tagged" --force --color 0e8a16 --description "Release tagged on main" || true
+          for base in develop main; do
+            pr=$(gh pr list --base "$base" --state merged --label "autorelease: pending" \
+              --search "$version in:title" --json number --jq '.[0].number' 2>/dev/null || true)
+            if [ -n "$pr" ]; then
+              gh pr edit "$pr" --remove-label "autorelease: pending" --add-label "autorelease: tagged"
+            fi
+          done
+      - name: Open the develop back-merge
+        if: steps.version.outputs.tagged == 'false' || steps.version.outputs.at_head == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          if [ -z "$(gh pr list --base develop --head main --state open --json number --jq '.[0].number')" ]; then
+            gh pr create --base develop --head main \
+              --title "chore: back-merge v$version into develop" \
+              --body "Back-merge the v$version release from main. Merge with a merge commit so release-please keeps its release marker."
+          fi

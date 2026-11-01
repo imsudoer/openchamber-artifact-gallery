@@ -1,0 +1,43 @@
+name: Release branch
+on:
+  push:
+    branches: [develop]
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: release-branch
+  cancel-in-progress: false
+jobs:
+  release-branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+      - name: Read the prepared version
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "tagged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tagged=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open the release branch pull request
+        if: steps.version.outputs.tagged == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          branch="release/v${{ steps.version.outputs.version }}"
+          if ! git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          if [ -z "$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number')" ]; then
+            gh pr create --base main --head "$branch" \
+              --title "chore: release ${{ steps.version.outputs.version }}" \
+              --body "Release branch for v${{ steps.version.outputs.version }}. Merge with a merge commit; the main tag workflow creates the tag and the develop back-merge, and the tag push publishes the release."
+          fi

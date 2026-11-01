@@ -271,9 +271,12 @@ Récits numérotés, groupés par capacité ; chaque groupe porte son jalon.
 3. **Visualiseur immersif et filtres « dernière version » [Jalon 1].** Le
    visualiseur s'ouvre en plein écran depuis une carte ou la vue détaillée et
    se referme en restituant le contexte antérieur. Il résout à l'ouverture la
-   dernière version par ressource, avec date et provenance visibles ; les
-   filtres « dernière version » se combinent par type de ressource, par projet
-   et en global, avec la portée en cours. L'état (filtres, mode, préférences)
+   dernière version par ressource, avec date et provenance visibles. Pour un
+   fichier, la ressource est son chemin normalisé ; pour une page immutable, la
+   « dernière version » signifie uniquement le rendu le plus récent portant le
+   même titre exact dans la portée ; les pièces jointes ne sont pas regroupées.
+   Les filtres se combinent par type de ressource, par projet et en global, avec
+   la portée en cours. L'état (filtres, mode, préférences)
    persiste dans le stockage de l'extension au périmètre de l'instance. Les
    bornes de chargement existantes (lectures concurrentes limitées, vignettes
    actives bornées, déchargement hors écran **[Vérifié]**) s'appliquent sans
@@ -289,7 +292,10 @@ Récits numérotés, groupés par capacité ; chaque groupe porte son jalon.
 5. **Ressource épinglée : rafraîchissement depuis la source [Jalon 1].**
    L'épinglage attribue une identité locale stable (ADR 0002) et la vue se
    rafraîchit depuis sa source : à l'ouverture, à la demande, et
-   périodiquement tant qu'elle est visible, dans les bornes existantes ;
+   périodiquement tant qu'elle est visible, dans les bornes existantes. Une page
+   immutable est re-résolue par titre exact plutôt que présentée comme un fichier
+   mutable ; une ancre disparue dans la nouvelle version reste stockée et est
+   explicitement signalée comme introuvable ;
    suspendu quand masquée ; désactivable par préférence. L'état de vue
    (défilement, zoom) et les annotations sont préservés à travers un
    rafraîchissement ; le remplacement de contenu est atomique (toujours
@@ -460,8 +466,7 @@ Spécifique au jalon 1 (frontière du jalon) :
 - La limite SDK 2.5.2 (échelle d'interface et espacement non transmis) reste
   documentée ; aucune parité d'apparence n'est prétendue.
 - Ce document est un document de planification interne, pas une documentation
-  publique ; son exclusion du site public reste à traiter lors d'une
-  prochaine modification du site.
+  publique ; `docs/specs/**` est exclu du site public VitePress.
 
 ### Politique de modèles
 
