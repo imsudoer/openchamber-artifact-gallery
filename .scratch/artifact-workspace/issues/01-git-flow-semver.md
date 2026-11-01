@@ -55,3 +55,16 @@ désormais `src/transfer.ts`, `src/latest.ts`, `src/pins.ts`, `src/annotations.t
 et le contrat de release vérifie ces présences. Les workflows de publication
 réels restent l'automatisation approuvée pour les fusions humaines ultérieures ;
 la vérification d'implémentation reste le dry-run, sans publication.
+
+**Clôture du jalon (2026-11-01, intégration `86da2af`) :** la discipline a porté
+tout le jalon 1 — branche d'intégration `feature/artifact-workspace`, une
+branche par billet, fusions de revue. État final vérifié sur l'arbre d'intégration :
+`bun test src/` (57 tests, 345 assertions), `bun run build`, `bun run docs:build`,
+suite navigateur complète avec clics pointeur réels à 360 px, benchmark, site,
+paquet, et `bun run release:dry-run --check` proposant la version 0.4.0 sans
+écriture, tag ni publication. Limites maintenues : le comportement GitHub en
+conditions réelles (release-please, PAT `RELEASE_PLEASE_TOKEN`, protection de
+`main`/`develop`, création réelle du tag et de la release) reste non vérifié ;
+constat avant publication : l'identité Git locale du dépôt porte une adresse
+personnelle qui serait exposée dans les métadonnées de tout commit poussé — à
+revoir avant toute publication réelle.

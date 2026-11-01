@@ -15,7 +15,8 @@ les octets d'aperçu temporaires.
 
 **Blocked by:** None (can start immediately).
 
-**Status:** in-review
+**Status:** done (2026-11-01, jalon 1 clos ; collage externe et hôte réel non
+vérifiés, voir clôture)
 
 - [ ] Copier fonctionne pour chaque type : contenu source HTML ou texte pour
       les artefacts textuels, chemin local ou référence de provenance pour les
@@ -57,3 +58,11 @@ panneau en français comme en anglais, sans message français pré-interpolé c�
 service. Vérifié par les tests backend et le navigateur synthétique. Restent à
 faire : le collage dans un outil externe et la vérification sur l'hôte réel local
 (aucune revendication de vérification sur hôte réel).
+
+**Clôture du jalon (2026-11-01, intégration `86da2af`) :** état final vérifié
+sur l'arbre d'intégration : `bun test src/` (57 tests, 345 assertions), build,
+docs, suite navigateur complète avec clics pointeur réels à 360 px, benchmark,
+site et paquet. Limites explicites maintenues : la copie n'a pas été vérifiée
+par collage dans un outil externe ni sur l'hôte OpenChamber réel (les deux cases
+ci-dessus restent décochées pour cette raison) ; la vérification reste navigateur
++ hôte synthétique, sans Safari, Firefox ni mobile.

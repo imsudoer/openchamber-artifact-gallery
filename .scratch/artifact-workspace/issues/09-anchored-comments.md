@@ -15,7 +15,7 @@ automatique vers le modèle, en aucun cas.
 **Blocked by:** 06 (Visualiseur immersif persistant avec filtres « dernière
 version »).
 
-**Status:** in-review
+**Status:** done (2026-11-01, jalon 1 clos ; hôte réel non vérifié, voir clôture)
 
 - [x] Ajouter, modifier et supprimer une annotation ancrée fonctionne dans le
       visualiseur ; la liste des annotations est visible et navigable.
@@ -97,3 +97,14 @@ sombre, et non-chevauchement actions/annotations/pagination. Vérification final
 `bun test src/` (57 tests, 345 assertions), build, docs, suite navigateur,
 benchmark, site, release dry-run et paquet. Limite inchangée : la QA sur l’hôte
 réel et les autres navigateurs reste non faite.
+
+**Clôture du jalon (2026-11-01, intégration `86da2af`) :** revue visuelle finale
+PASS (visuel + interaction réelle, 1440/760/360 px, clair et sombre : blocage
+360 px résolu par vrais clics pointeur, marque visible dans les deux thèmes,
+en-tête épinglé). État final vérifié sur l'arbre d'intégration : `bun test src/`
+(57 tests, 345 assertions), build, docs, suite navigateur complète avec clics
+pointeur réels à 360 px, benchmark, site et paquet. Limites explicites
+maintenues : hôte synthétique et jetons du fixture (les jetons clairs de l'hôte
+réel peuvent différer) ; pas de saisie tactile humaine, pas de parcours clavier
+de la liste ni d'annonces lecteur d'écran vérifiés hors assertions ; pas
+d'hôte réel, ni Safari, Firefox ou mobile.

@@ -19,7 +19,8 @@ cœur ni du SDK.
 **Blocked by:** 06 (Visualiseur immersif persistant avec filtres « dernière
 version »).
 
-**Status:** in-review
+**Status:** done (2026-11-01, jalon 1 clos ; hôte réel non vérifié, mise à jour
+par l'agent différée au jalon 2, voir clôture)
 
 - [x] Épingler et dé-épingler un artefact fonctionne depuis la galerie et le
       visualiseur ; l'identité attribuée survit aux rafraîchissements et aux
@@ -167,3 +168,17 @@ débordement horizontal n'apparaît. Assertion navigateur ajoutée : hauteur vis
 de `.viewer-list`, puce ressource testée au point de collision et sélectionnée par
 un vrai clic pointeur. Suite navigateur complète, `bun test src/` et le build
 repassés.
+
+**Clôture du jalon (2026-11-01, intégration `86da2af`) :** revue visuelle finale
+PASS (bande des ressources visible et cliquable au pointeur à 360 px, aucun
+chevauchement ni débordement ; défauts des cycles précédents corrigés et prouvés
+par captures et mesures). État final vérifié sur l'arbre d'intégration :
+`bun test src/` (57 tests, 345 assertions), build, docs, suite navigateur
+complète avec clics pointeur réels à 360 px, benchmark, site et paquet, et
+`bun run release:dry-run --check` proposant 0.4.0 sans publication. Limites
+explicites maintenues : hôte synthétique et jetons du fixture (contraste du
+texte d'erreur dépend du jeton `--oc-error-text` de l'hôte) ; pas de
+vérification sur l'hôte réel, ni Safari, Firefox ou mobile ; plafond de 200
+épingles et re-résolution sur la première page de 24 candidats assumés ;
+intervalle périodique fixe (60 s) ; la mise à jour pilotée par l'agent reste
+différée au jalon 2.

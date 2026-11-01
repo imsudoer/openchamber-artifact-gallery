@@ -13,7 +13,7 @@ bornes de chargement existantes s'appliquent sans régression.
 
 **Blocked by:** 04 (Menus concis, icônes SVG et accessibilité).
 
-**Status:** in-review
+**Status:** done (2026-11-01, jalon 1 clos ; hôte réel non vérifié, voir clôture)
 
 - [x] Le visualiseur s'ouvre en plein écran depuis une carte et depuis la vue
       détaillée, et se referme en restituant exactement le contexte antérieur.
@@ -73,3 +73,12 @@ le rôle `alert`. L'origine `render.page` est désormais mappée vers « Page re
 / « Rendered page » dans le panneau, en français comme en anglais. Assertions
 navigateur ajoutées pour le débordement (1440/760/360 px, clair et sombre), l'état
 pressé et le traitement d'erreur.
+
+**Clôture du jalon (2026-11-01, intégration `86da2af`) :** revue visuelle finale
+PASS après correctifs (pagination une ligne, état pressé visible, tuile d'erreur,
+pager visible à 360 px). État final vérifié sur l'arbre d'intégration :
+`bun test src/` (57 tests, 345 assertions), build, docs, suite navigateur
+complète avec clics pointeur réels à 360 px, benchmark, site et paquet.
+Limites explicites maintenues : pas de vérification sur l'hôte OpenChamber réel
+(jetons du fixture dans la revue visuelle), ni Safari, Firefox ou mobile ;
+pagination du visualiseur à 24 lignes par page (commentaire `shortcut:`).

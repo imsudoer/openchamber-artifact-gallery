@@ -1,6 +1,9 @@
 # Espace de travail des artefacts (Artifact Workspace) — Spécification
 
-**Date :** 2026-11-01 · **Statut :** approuvé, non implémenté
+**Date :** 2026-11-01 · **Statut :** Jalon 1 implémenté et vérifié localement au
+commit `86da2af` (2026-11-01) — pas déployé ni exécuté dans l'application
+OpenChamber réelle, aucune poussée, étiquette ni publication ; le jalon 2 reste
+différé.
 
 **Base vérifiée :** dépôt de la galerie au commit `087b700` (version 0.3.0, publiée
 2026-10-28 ; hôte OpenChamber 2.5.2 vérifié, lignes de session 2.5.3 testées) et
@@ -430,6 +433,12 @@ Spécifique au jalon 1 (frontière du jalon) :
   - 10 Ressource épinglée, rafraîchissement depuis la source — bloqué par 06.
   - **Front du jalon 1 :** 01 et 02 démarrent immédiatement ; puis 04 ; puis
     06 ; puis 09 et 10 en parallèle.
+  - **Clôture (2026-11-01, `86da2af`) :** le jalon 1 est implémenté et vérifié
+    localement au commit d'intégration `86da2af` — billets 01, 02, 04, 06, 09
+    et 10 à l'état `done` (vérification locale uniquement : tests, build,
+    navigateur avec hôte synthétique, revue visuelle ; sans déploiement réel
+    ni publication). Le jalon 2 (billets 03, 05, 07, 08 et la partie différée
+    du billet 10) reste différé, non bloquant.
 - **Jalon 2 — différé, non bloquant, objectifs d'origine conservés :**
   - 03 Actions natives du cœur — sans bloqueur propre ;
   - 05 Ouverture en panneau — sans bloqueur propre ;

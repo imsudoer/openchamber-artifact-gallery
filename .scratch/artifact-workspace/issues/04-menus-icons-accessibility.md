@@ -13,7 +13,7 @@ parité française/anglaise complète des nouveaux libellés.
 
 **Blocked by:** 02 (Copie et téléchargement adaptatifs au type d'artefact).
 
-**Status:** in-review
+**Status:** done (2026-11-01, jalon 1 clos ; hôte réel non vérifié, voir clôture)
 
 - [x] Chaque action d'artefact est atteignable au clavier, avec focus visible,
       nom accessible et ordre de tabulation cohérent.
@@ -63,3 +63,12 @@ titre de l'artefact suivi de son espace (« Release checklist Studio »), tandis
 que l'identité stable reste dans la charge `data`. Captures publiques
 `docs/assets/host-*.png` régénérées avec l'hôte isolé 2.5.2 ; assertions
 navigateur et hôte ajoutées pour les deux défauts.
+
+**Clôture du jalon (2026-11-01, intégration `86da2af`) :** revue visuelle finale
+PASS. État final vérifié sur l'arbre d'intégration : `bun test src/` (57 tests,
+345 assertions), build, docs, suite navigateur complète avec clics pointeur
+réels à 360 px, benchmark, site et paquet. Limites explicites maintenues : la
+revue visuelle s'appuie sur l'hôte synthétique (jetons du fixture) et les
+captures publiques, pas sur l'hôte OpenChamber réel ; clavier, lecteur d'écran
+et états ouverts des menus restent couverts par les assertions navigateur, sans
+Safari, Firefox ni mobile.
