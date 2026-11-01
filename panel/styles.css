@@ -76,4 +76,21 @@ h1,h2,p{margin:0}h1,h2{font-size:var(--text-ui-header);font-weight:500}h1{flex:1
 .viewer-unavailable .gallery-icon{flex-shrink:0;margin-top:.125rem;color:var(--oc-error-text)}
 .viewer-actions{display:flex;align-items:center;gap:.375rem;flex-wrap:wrap}
 .viewer-actions .oc-sdk-btn{font-size:var(--text-ui-label)}
+/* Anchored annotations: a bounded list under the preview; the editor keeps its own slot. */
+.viewer-annotations{display:flex;flex-direction:column;gap:.375rem;max-height:15rem;min-height:0;overflow:auto;border-top:1px solid var(--oc-border);padding-top:.5rem}
+.annotations-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.annotations-head h3{font-size:var(--text-meta);font-weight:500;color:var(--oc-muted)}
+.annotation-list{display:flex;flex-direction:column;gap:.5rem;list-style:none;margin:0;padding:0}
+.annotation-item{display:flex;flex-direction:column;gap:.1875rem;border:1px solid var(--oc-border);border-radius:var(--gallery-radius-sm);padding:.4375rem .5rem}
+.annotation-item[data-focused=true]{border-color:var(--oc-focus)}
+.annotation-comment{font-size:var(--text-ui-label);line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+.annotation-anchor,.annotation-meta{font-size:var(--text-micro);line-height:1.5;color:var(--oc-muted);overflow-wrap:anywhere}
+.annotation-unresolved{font-size:var(--text-micro);line-height:1.5;color:var(--oc-warning-text,var(--oc-warning))}
+.annotation-actions{display:flex;flex-wrap:wrap;gap:.125rem}
+.annotation-actions .plain-button{font-size:var(--text-micro);padding:.25rem .375rem}
+.annotation-delete{color:var(--oc-error-text)}
+.annotation-editor{display:flex;flex-direction:column;gap:.375rem;border:1px solid var(--oc-border);border-radius:var(--gallery-radius-sm);padding:.5rem;background:var(--oc-elevated)}
+.annotation-field{display:flex;flex-direction:column;gap:.25rem;font-size:var(--text-micro);color:var(--oc-muted)}
+.annotation-input{width:100%;min-height:4rem;resize:vertical;font:inherit;color:var(--oc-fg);background:var(--oc-bg);border:1px solid var(--oc-border);border-radius:var(--gallery-radius-sm);padding:.375rem}
+.annotation-editor-actions{display:flex;gap:.25rem}
 @media(max-width:700px){.viewer-header{padding:.75rem}.viewer-toolbar{padding:0 .75rem .5rem}.viewer-body{grid-template-columns:1fr;padding:.75rem;gap:.75rem}.viewer-list{flex-direction:row;max-height:9rem;overflow-x:auto;overflow-y:hidden}.viewer-list h3{display:none}.viewer-item{min-width:11rem}.viewer-pager{padding:.5rem .75rem;gap:.5rem}.viewer-preview{min-height:50dvh}.viewer-actions .oc-sdk-btn,.viewer-latest{min-height:2.5rem}}
