@@ -36,14 +36,18 @@ Ce budget ne plafonne ni la mémoire d’image décodée ni la RAM totale.
 ## Copie et téléchargement
 
 La copie relit la source au moment du geste : source HTML pour une page ou un HTML
-local, texte pour Markdown/texte/CSV/TSV, chemin local ou nom de l’artefact pour
-les binaires et pièces jointes. La limite du presse-papiers hôte est de 32 000
-caractères ; au-delà, l’échec est explicite, sans troncature. Le téléchargement
-relit aussi la source, puis le service local écrit les octets originaux dans
-`~/Downloads` avec un nom sûr et sans écrasement. Une source indisponible échoue
-avant toute écriture. Ni le presse-papiers ni le fichier ne contiennent de
-métadonnées de l’index. Le cadre invité n’autorisant pas `allow-downloads`, le
-service local est le chemin d’enregistrement, sans modification du cœur ni du SDK.
+local, texte pour Markdown/texte/CSV/TSV, chemin local pour les binaires, et
+référence de provenance bornée pour une pièce jointe sans chemin. Cette action
+explicite **Copier la référence** reprend la référence d’**Ajouter au message**
+(titre, espace, session, message, source et lien), jamais le contenu. La limite du
+presse-papiers hôte est de 32 000 caractères ; au-delà, l’échec est explicite, sans
+troncature. Le téléchargement relit aussi la source, puis le service local écrit
+les octets originaux dans `~/Downloads` avec un nom sûr et sans écrasement. Une
+source indisponible échoue avant toute écriture. Les copies de contenu ou de chemin
+et le fichier téléchargé ne contiennent pas de métadonnées de l’index ; seule la
+copie explicite de référence porte la provenance bornée. Le cadre invité
+n’autorisant pas `allow-downloads`, le service local est le chemin
+d’enregistrement, sans modification du cœur ni du SDK.
 
 ### Ressources épinglées
 
@@ -51,22 +55,29 @@ service local est le chemin d’enregistrement, sans modification du cœur ni du
 visualiseur. Une épingle enregistre une petite valeur validée sous sa propre clé
 `pin:<uuid>`, avec une identité aléatoire attribuée à l’épinglage, l’`artifactId`
 référencé et, pour les fichiers et les pages rendues, les données de résolution
-(chemin normalisé, ou titre exact et portée). Les épingles sont plafonnées à 200
-avec un refus explicite plutôt qu’une éviction silencieuse, et la bande des
-épinglés résout chaque artefact via `/item`. Le rafraîchissement périodique est
-une préférence locale sous `pin-refresh`, active par défaut.
+(chemin normalisé, ou titre exact, plus l’ancrage de session ou de projet de la
+portée). Cet ancrage empêche un artefact de même titre ou de même chemin dans une
+autre session ou un autre projet d’être pris pour la ressource épinglée. Une
+épingle de fichier suit la représentation la plus récente de son chemin normalisé
+dans cette portée ; une épingle de page suit le titre exact le plus récent. Les
+épingles sont plafonnées à 200 avec un refus explicite plutôt qu’une éviction
+silencieuse, et la bande des épinglés résout chaque artefact via `/item`. Le
+rafraîchissement périodique est une préférence locale sous `pin-refresh`, active
+par défaut.
 
 Une ressource épinglée se rafraîchit à l’ouverture, à la demande et toutes les
 60 secondes tant que le visualiseur est visible, via les lectures `/preview` et
 `/index` existantes et le chemin d’affichage existant : une greffe sur le
 chargement du cadre s’exécute à chaque remplacement. Le rafraîchissement est
 suspendu quand le panneau est masqué, quand la préférence est désactivée et quand
-un élément marqué `data-annotation-editor="true"` est ouvert. Le défilement est
-capturé et restauré par le pont d’évaluation embarqué ; un échec du pont dégrade
-en absence de restauration. Le cadre est remplacé par une seule affectation
-`srcdoc`. Une lecture en échec laisse le cadre précédent et un avis explicite
-d’indisponibilité ; rien n’est substitué. Aucune action d’épingle ou de
-rafraîchissement n’envoie de message ni n’écrit hors de cette instance.
+un élément marqué `data-annotation-editor="true"` est ouvert. Pour une page en
+cadre, le défilement est capturé et restauré par le pont d’évaluation embarqué ;
+pour un document Markdown, texte ou CSV/TSV, le panneau restaure le défilement de
+la zone d’aperçu. Un échec du pont dégrade en absence de restauration. Le cadre est
+remplacé par une seule affectation `srcdoc`. Une lecture en échec laisse le cadre
+précédent et un avis explicite d’indisponibilité ; rien n’est substitué. Aucune
+action d’épingle ou de rafraîchissement n’envoie de message ni n’écrit hors de
+cette instance.
 
 ## Usages courants
 

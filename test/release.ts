@@ -75,6 +75,13 @@ assert.match(entry, /keep pinned view state/);
 assert.match(entry, /explain filters/);
 assert.doesNotMatch(entry, /tidy scripts/);
 
+// A revert-only release is a patch and still has a real changelog section, never an empty heading.
+assert.deepEqual(nextVersion('0.3.0', [commit('revert: undo viewer')]), { version: '0.3.1', bump: 'patch' });
+const revertEntry = changelogEntry('0.3.1', 'v0.3.0', '2026-11-01', [commit('revert: undo viewer', '6'.repeat(40))]);
+assert.match(revertEntry, /### Reverts/);
+assert.match(revertEntry, /undo viewer/);
+assert.doesNotMatch(revertEntry, /^## .*\n\n$/m);
+
 // Full dry-run from a release branch: pending bump, then the prepared state,
 // with the repository left exactly as it was.
 const repo = await mkdtemp(join(tmpdir(), 'gallery-release-'));
@@ -138,6 +145,37 @@ try {
   await assert.rejects(() => simulateRelease({ cwd: repo }), /latest tag is v0\.3\.0/);
 } finally {
   await rm(repo, { recursive: true, force: true });
+}
+
+// A revert-only dry-run produces a patch with a non-empty Reverts section.
+const revertRepo = await mkdtemp(join(tmpdir(), 'gallery-revert-'));
+try {
+  const revertGit = (...args: string[]) => {
+    const result = Bun.spawnSync(['git', ...args], { cwd: revertRepo, stdout: 'pipe', stderr: 'pipe' });
+    assert.equal(result.exitCode, 0, `git ${args.join(' ')}: ${result.stderr.toString()}`);
+    return result.stdout.toString();
+  };
+  revertGit('init', '-b', 'main');
+  revertGit('config', 'user.email', 'test@example.com');
+  revertGit('config', 'user.name', 'Test');
+  await writeFile(join(revertRepo, 'package.json'), JSON.stringify({ name: 'fixture', version: '0.3.0' }, null, 2) + '\n');
+  await writeFile(join(revertRepo, '.release-please-manifest.json'), JSON.stringify({ '.': '0.3.0' }, null, 2) + '\n');
+  await writeFile(join(revertRepo, 'CHANGELOG.md'), '# Changelog\n\n## 0.3.0 — 2026-10-28\n\n- Initial release.\n');
+  revertGit('add', '.');
+  revertGit('commit', '-m', 'chore: initial release');
+  revertGit('tag', 'v0.3.0');
+  await writeFile(join(revertRepo, 'viewer.txt'), 'reverted\n');
+  revertGit('add', '.');
+  revertGit('commit', '-m', 'revert: undo viewer');
+  const report = await simulateRelease({ cwd: revertRepo, date: '2026-11-01' });
+  assert.equal(report.mode, 'pending');
+  assert.equal(report.bump, 'patch');
+  assert.equal(report.version, '0.3.1');
+  assert.match(report.changelog ?? '', /### Reverts/);
+  assert.match(report.changelog ?? '', /undo viewer/);
+  assert.doesNotMatch(report.changelog ?? '', /^## .*\n\n$/m);
+} finally {
+  await rm(revertRepo, { recursive: true, force: true });
 }
 
 // The contract check is not vacuous: a weakened pre-1.0 rule must be rejected.

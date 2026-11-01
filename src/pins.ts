@@ -1,8 +1,8 @@
-import { normalizedPath, normalizedTitle, type LatestCandidate } from './latest';
+import { latestRows, normalizedPath, normalizedTitle, resourceKey, type LatestCandidate } from './latest';
 
 /** A pinned resource: a locally assigned identity plus the artifact it references (ADR 0002). */
 export type PinScope = 'session' | 'space' | 'all';
-export type PinResource = { kind: 'path' | 'title'; value: string; scope: PinScope };
+export type PinResource = { kind: 'path' | 'title'; value: string; scope: PinScope; sessionId?: string; projectId?: string };
 export type Pin = { pinId: string; artifactId: string; createdAt: number; resourceKey?: PinResource };
 
 // One key per pin keeps create/delete free of read-modify-write races across panel surfaces.
@@ -13,13 +13,18 @@ export const pinKey = (pinId: string) => PIN_PREFIX + pinId;
 
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= PIN_TEXT_MAX;
+const sessionId = (value: unknown): value is string => typeof value === 'string' && /^ses_[a-zA-Z0-9_-]+$/.test(value);
 const scopes: PinScope[] = ['session', 'space', 'all'];
 
 /** Pins are created with a random identity, never from content, and never re-keyed. */
 export function pinFor(row: LatestCandidate, scope: PinScope, pinId: string, createdAt: number): Pin {
-  const resourceKey: PinResource | undefined = row.attachment ? undefined
-    : row.kind === 'page' && row.origin === 'render.page' ? { kind: 'title', value: normalizedTitle(row.title), scope }
-    : row.path ? { kind: 'path', value: normalizedPath(row.path), scope }
+  // The scope anchor is what keeps a same-title/same-path artifact in another session or project from matching.
+  const anchor = scope === 'session' ? (row.sessionId ? { sessionId: row.sessionId } : null)
+    : scope === 'space' ? (row.projectId ? { projectId: row.projectId } : null)
+    : {};
+  const resourceKey: PinResource | undefined = row.attachment || !anchor ? undefined
+    : row.kind === 'page' && row.origin === 'render.page' ? { kind: 'title', value: normalizedTitle(row.title), scope, ...anchor }
+    : row.path ? { kind: 'path', value: normalizedPath(row.path), scope, ...anchor }
     : undefined;
   return { pinId, artifactId: row.id, createdAt, ...(resourceKey ? { resourceKey } : {}) };
 }
@@ -29,8 +34,12 @@ export function validatePin(value: any): Pin {
   if (value.resourceKey !== undefined) {
     const key = value.resourceKey;
     if (!key || typeof key !== 'object' || !['path', 'title'].includes(key.kind) || !text(key.value) || !scopes.includes(key.scope)) throw Error('Invalid pin resource');
+    if (key.scope === 'session' && !sessionId(key.sessionId)) throw Error('Invalid pin resource');
+    if (key.scope === 'space' && !text(key.projectId)) throw Error('Invalid pin resource');
+    if (key.sessionId !== undefined && !sessionId(key.sessionId)) throw Error('Invalid pin resource');
+    if (key.projectId !== undefined && !text(key.projectId)) throw Error('Invalid pin resource');
   }
-  return { pinId: value.pinId, artifactId: value.artifactId, createdAt: value.createdAt, ...(value.resourceKey ? { resourceKey: { kind: value.resourceKey.kind, value: value.resourceKey.value, scope: value.resourceKey.scope } } : {}) };
+  return { pinId: value.pinId, artifactId: value.artifactId, createdAt: value.createdAt, ...(value.resourceKey ? { resourceKey: { kind: value.resourceKey.kind, value: value.resourceKey.value, scope: value.resourceKey.scope, ...(value.resourceKey.sessionId ? { sessionId: value.resourceKey.sessionId } : {}), ...(value.resourceKey.projectId ? { projectId: value.resourceKey.projectId } : {}) } } : {}) };
 }
 
 /** Stored entries are validated one by one: one corrupt value must not hide the others. */
@@ -64,20 +73,26 @@ export async function removePin(storage: Storage, pinId: string): Promise<void> 
 }
 
 /**
- * Immutable pages re-resolve only the newest render with the exact title in the rows'
- * scope; file-backed pins re-read their own artifact source, and attachments are immutable.
+ * A pin resolves through the same identity as the latest-version index: a normalized path
+ * or exact page title, restricted to the session/project where it was pinned. The newest
+ * matching representation wins; attachments stay on their own artifact.
  */
 export function resolvePin<T extends LatestCandidate>(pin: Pin, rows: T[]): T | null {
   const key = pin.resourceKey;
-  const matches = key?.kind === 'title'
-    ? rows.filter(row => row.kind === 'page' && row.origin === 'render.page' && normalizedTitle(row.title) === key.value)
-    : rows.filter(row => row.id === pin.artifactId);
-  return matches.sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))[0] ?? null;
+  const expected = key ? `${key.kind === 'title' ? 'page' : 'path'}:${key.value}` : null;
+  const matches = rows.filter(row => {
+    if (!key) return row.id === pin.artifactId;
+    if (resourceKey(row) !== expected) return false;
+    if (key.scope === 'session') return row.sessionId === key.sessionId;
+    if (key.scope === 'space') return row.projectId === key.projectId;
+    return true;
+  });
+  return latestRows(matches)[0] ?? null;
 }
 
-/** Periodic refresh suspends while hidden, disabled by preference, or while an editor is open. */
-export function periodicRefreshAllowed(state: { periodic: boolean; hidden: boolean; editing: boolean }): boolean {
-  return state.periodic && !state.hidden && !state.editing;
+/** Periodic refresh suspends while hidden or disabled; an open editor is checked by the caller. */
+export function periodicRefreshAllowed(state: { periodic: boolean; hidden: boolean }): boolean {
+  return state.periodic && !state.hidden;
 }
 
 export function pinPreference(value: any): { periodic: boolean } {

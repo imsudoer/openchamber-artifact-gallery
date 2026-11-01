@@ -2,6 +2,7 @@
 export type LatestCandidate = {
   id: string; title: string; kind: string; origin?: string;
   path?: string; attachment?: boolean; createdAt: number;
+  sessionId?: string; projectId?: string;
 };
 
 export const normalizedTitle = (title: string) => title.normalize('NFC').replace(/\s+/g, ' ').trim();

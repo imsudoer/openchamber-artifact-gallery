@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
-import { CLIPBOARD_MAX, copyMode, copyPayload, numberedFilename, safeFilename } from './transfer';
+import { CLIPBOARD_MAX, CLIPBOARD_OVERSIZE, copyMode, copyPayload, numberedFilename, safeFilename } from './transfer';
+import { setLocale, t } from './locale';
 
 test('copy mode follows the artifact type without promising binary content', () => {
   expect(copyMode({ kind: 'page', format: 'HTML' })).toBe('content');
@@ -14,6 +15,16 @@ test('copy payload carries only content, a local path or the artifact name', () 
   expect(copyPayload({ title: 'Shot', path: '/x/shot.png' }, null)).toEqual({ mode: 'path', text: '/x/shot.png' });
   expect(copyPayload({ title: 'Capture.png' }, null)).toEqual({ mode: 'reference', text: 'Capture.png' });
   expect(CLIPBOARD_MAX).toBe(32_000);
+});
+
+test('the clipboard guard is one localized key with the same count in both languages', () => {
+  expect(CLIPBOARD_OVERSIZE).toContain('{count}');
+  expect(CLIPBOARD_OVERSIZE).not.toContain(String(CLIPBOARD_MAX));
+  setLocale('en-US', 'auto');
+  expect(t(CLIPBOARD_OVERSIZE, { count: CLIPBOARD_MAX })).toBe('Content too large for the clipboard (32000 characters maximum).');
+  setLocale('fr-FR', 'auto');
+  expect(t(CLIPBOARD_OVERSIZE, { count: CLIPBOARD_MAX })).toBe('Contenu trop volumineux pour le presse-papiers (32000 caractères maximum).');
+  setLocale('en-US', 'auto');
 });
 
 test('download names prefer the original file and never form a path', () => {

@@ -45,3 +45,13 @@ Non vérifié en conditions réelles : comportement GitHub de release-please, PA
 `RELEASE_PLEASE_TOKEN`, protection de `main`/`develop`, création réelle du tag et
 de la release. Aucune poussée, aucun tag, aucune release, aucun réglage de dépôt
 et aucun secret n'a été modifié.
+
+**Réparation de revue (cycle 1, 2026-11-01) :** la section `revert` est ajoutée à
+la configuration release-please et au générateur de journal, donc un revert seul
+ouvre un correctif avec une section « Reverts » et ne peut plus produire une
+section vide. La carte des sources et les commandes de contribution incluent
+désormais `src/transfer.ts`, `src/latest.ts`, `src/pins.ts`, `src/annotations.ts`,
+`bun test/release.ts`, `bun run release:dry-run --check` et `bun run docs:build`,
+et le contrat de release vérifie ces présences. Les workflows de publication
+réels restent l'automatisation approuvée pour les fusions humaines ultérieures ;
+la vérification d'implémentation reste le dry-run, sans publication.

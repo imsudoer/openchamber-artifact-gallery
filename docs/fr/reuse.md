@@ -23,18 +23,20 @@ suppression ou un déplacement peut rendre l’aperçu indisponible.
 Ouvre le menu d’actions d’une carte, ou celui de la vue détaillée, puis choisis
 **Copier**. Une page rendue ou un HTML local copie sa source HTML ; Markdown,
 texte et CSV/TSV copient leur texte. Les images, PDF, fichiers bureautiques et
-autres binaires copient leur chemin local, ou le nom de l’artefact pour une
-pièce jointe sans chemin. Le presse-papiers accepte jusqu’à 32 000 caractères ;
-au-delà, l’échec est explicite, et un refus du presse-papiers s’affiche comme
-une erreur.
+autres binaires copient leur chemin local ; une pièce jointe sans chemin propose
+**Copier la référence**, qui copie la même référence de provenance bornée que
+**Ajouter au message** (titre, espace, session, message, source et lien), jamais
+son contenu. Le presse-papiers accepte jusqu’à 32 000 caractères ; au-delà, l’échec
+est explicite, et un refus du presse-papiers s’affiche comme une erreur.
 
 Choisis **Télécharger** dans le même menu pour enregistrer les octets originaux
 dans ton dossier Téléchargements. Le nom vient du fichier d’origine ou du
 titre ; un nom déjà pris reçoit un suffixe numérique. Une page rendue enregistre
-sa source HTML. Une source supprimée ou déplacée échoue avant toute écriture. Le
-presse-papiers et le fichier téléchargé ne contiennent que le contenu de
-l’artefact (ou son chemin/nom), jamais les identifiants de session, de message,
-de projet ni les dates.
+sa source HTML. Une source supprimée ou déplacée échoue avant toute écriture. Les
+copies de contenu ou de chemin et le fichier téléchargé ne contiennent que le
+contenu de l’artefact (ou son chemin), jamais les identifiants de session, de
+message, de projet ni les dates. Seule la copie explicite de référence porte cette
+provenance bornée, et jamais le contenu de l’artefact.
 
 ## Ajouter au message
 

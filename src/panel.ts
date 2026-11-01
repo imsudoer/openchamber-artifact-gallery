@@ -6,12 +6,12 @@ import type { Library } from './library';
 import { locale, setLocale, t, type Language } from './locale';
 import { chunksFor, readCache, persistCache, withCacheLease } from './cache';
 import { ProjectIcons } from './project-icons';
-import { CLIPBOARD_MAX, copyMode } from './transfer';
+import { CLIPBOARD_MAX, CLIPBOARD_OVERSIZE, copyMode } from './transfer';
 import { resourceKey } from './latest';
 import { PIN_REFRESH_KEY, PIN_REFRESH_MS, pinFor, pinPreference, periodicRefreshAllowed, readPins, removePin, resolvePin, writePin, type Pin } from './pins';
-import { createPreviewFrameHost, type PreviewFrameHost } from '../vendor/previewFrameHost';
+import { createPreviewFrameHost, PREVIEW_BRIDGE_CHANNEL, type PreviewFrameHost } from '../vendor/previewFrameHost';
 import { htmlRenderMarksMessage, htmlRenderRevealMessage, readHtmlRenderFrameMessage } from '../vendor/htmlRender';
-import { ANNOTATION_PREFIX, COMMENT_MAX, annotationKey, annotationRefusal, annotationReference, anchorFor, readReference, validateAnnotation, type Anchor, type Annotation } from './annotations';
+import { ANNOTATION_MAX, ANNOTATION_PREFIX, COMMENT_MAX, annotationKey, annotationRefusal, annotationReference, anchorFor, readReference, validateAnnotation, type Anchor, type Annotation } from './annotations';
 
 type Item = ReturnType<Library['list']>[number];
 type Index = ReturnType<Library['index']>;
@@ -92,7 +92,7 @@ async function request(path: string, body?: unknown) {
   try {
     const response = await host.serviceRequest({ method: body === undefined ? 'GET' : 'POST', path, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = typeof response.body === 'string' ? JSON.parse(response.body) : response.body;
-    if (response.status < 200 || response.status >= 300) throw Error(t(data?.error || 'Lecture impossible ({status}).', { status: response.status }));
+    if (response.status < 200 || response.status >= 300) throw Error(t(data?.error || 'Lecture impossible ({status}).', { status: response.status, count: CLIPBOARD_MAX }));
     return data;
   } finally { if (source) { const next = waiters.shift(); if (next) next(); else reads--; } }
 }
@@ -103,8 +103,10 @@ async function copyArtifact(item: Item, status: HTMLElement, errors: HTMLElement
   status.textContent = t('Copie en cours…'); errors.textContent = '';
   try {
     const payload = await request('/copy?id=' + item.id);
-    if (payload.text.length > CLIPBOARD_MAX) throw Error('Contenu trop volumineux pour le presse-papiers ({count} caractères maximum).');
-    try { await host.writeClipboard(payload.text); }
+    // A reference copy is the user's explicit provenance gesture; content and path copies stay artifact-only.
+    const text = payload.mode === 'reference' ? referenceText(item) : payload.text;
+    if (text.length > CLIPBOARD_MAX) throw Error(CLIPBOARD_OVERSIZE);
+    try { await host.writeClipboard(text); }
     catch { throw Error('Copie impossible : le presse-papiers a refusé le contenu.'); }
     status.textContent = t(payload.mode === 'content' ? 'Contenu copié.' : payload.mode === 'path' ? 'Chemin copié.' : 'Référence copiée.');
   } catch (error) {
@@ -135,7 +137,9 @@ async function togglePin(item: Item, control: HTMLButtonElement) {
   try {
     if (existing) { await removePin(host.storage, existing.pinId); pins = pins.filter(pin => pin.pinId !== existing.pinId); }
     else {
-      const pin = pinFor(item, viewerState.scope, crypto.randomUUID(), Date.now());
+      // A viewer pin follows the viewer's scope; a card or detail pin follows the gallery scope.
+      const pinScope = dialog.open && dialog.classList.contains('viewer-dialog') ? viewerState.scope : scope;
+      const pin = pinFor(item, pinScope, crypto.randomUUID(), Date.now());
       await writePin(host.storage, pin); pins = [pin, ...pins];
     }
     pinRows = new Map([...pinRows].filter(([id]) => pinnedPin(id)));
@@ -156,9 +160,9 @@ function reportPin(error: unknown) {
   else report(error);
 }
 function pinToggle(item: Item) {
-  const pinned = Boolean(pinForViewer(item));
-  const control = iconButton('pin', t(pinned ? 'Désépingler {title}' : 'Épingler {title}', { title: item.title }), () => void togglePin(item, control), 'icon-button pin-toggle');
-  control.setAttribute('aria-pressed', String(pinned));
+  const isPinned = Boolean(pinForViewer(item));
+  const control = iconButton('pin', t(isPinned ? 'Désépingler {title}' : 'Épingler {title}', { title: item.title }), () => void togglePin(item, control), 'icon-button pin-toggle');
+  control.setAttribute('aria-pressed', String(isPinned));
   control.dataset.focus = 'pin:' + item.id;
   return control;
 }
@@ -491,7 +495,6 @@ async function latestVersion(item: Item, epoch: number): Promise<Item | null> {
   if (epoch !== viewerEpoch) return null;
   return (next.artifacts ?? []).find(row => resourceKey(row) === resourceKey(item)) ?? null;
 }
-const bridgeChannel = 'openchamber-preview-bridge';
 /** Parent half of the vendored eval bridge: the page answers on the same channel the bootstrap installs. */
 function evalInFrame(frame: HTMLIFrameElement, code: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -499,12 +502,12 @@ function evalInFrame(frame: HTMLIFrameElement, code: string): Promise<unknown> {
     const finish = (error: unknown, value?: unknown) => { clearTimeout(timer); window.removeEventListener('message', onMessage); if (error) reject(error); else resolve(value); };
     const onMessage = (event: MessageEvent) => {
       const data = event.data;
-      if (event.source !== frame.contentWindow || !data || data.channel !== bridgeChannel || data.type !== 'result' || data.id !== id) return;
+      if (event.source !== frame.contentWindow || !data || data.channel !== PREVIEW_BRIDGE_CHANNEL || data.type !== 'result' || data.id !== id) return;
       finish(data.ok ? null : Error(String(data.value)), data.value);
     };
     const timer = setTimeout(() => finish(Error('Bridge unavailable')), 1500);
     window.addEventListener('message', onMessage);
-    frame.contentWindow?.postMessage({ channel: bridgeChannel, type: 'eval', id, code }, '*');
+    frame.contentWindow?.postMessage({ channel: PREVIEW_BRIDGE_CHANNEL, type: 'eval', id, code }, '*');
   });
 }
 /** The frame is opaque-origin: scroll is read and restored through the eval bridge, never by DOM access. */
@@ -520,19 +523,28 @@ async function restoreScroll(frame: HTMLIFrameElement, position: { x: number; y:
 function frameLoaded(root: HTMLElement) {
   return new Promise<void>(resolve => { const done = () => { clearTimeout(timer); root.removeEventListener('load', done, true); resolve(); }; const timer = setTimeout(done, 2000); root.addEventListener('load', done, true); });
 }
-/** Only the newest render with the exact pinned title in the pin's scope, never a fuzzy match. */
+/** Only the newest representation of the pinned resource in the pin's own scope, never a fuzzy match. */
 async function resolvePinnedRow(pin: Pin): Promise<Item | null> {
   const key = pin.resourceKey;
-  if (key?.kind !== 'title') return null;
-  // shortcut: reads page 1 of 24 exact-title candidates; upgrade if a scope holds more matches.
-  const next: Index = await request('/index?' + new URLSearchParams({ scope: key.scope, project: 'all', type: 'page', q: key.value, page: '1', size: '24', latest: '1', ...(context.session ? { session: context.session.id } : {}), ...(context.directory ? { directory: context.directory } : {}) }));
+  if (!key) return null;
+  // shortcut: reads page 1 of 24 candidates; upgrade if a scope holds more matches.
+  const params = new URLSearchParams({
+    scope: key.scope === 'session' ? 'session' : 'all',
+    project: key.scope === 'space' ? key.projectId! : 'all',
+    type: key.kind === 'title' ? 'page' : 'all',
+    // A path query narrows on the basename so Windows separators still match; resolvePin then checks the full normalized path.
+    q: key.kind === 'title' ? key.value : key.value.split('/').pop() || key.value,
+    page: '1', size: '24', latest: '1',
+    ...(key.scope === 'session' && key.sessionId ? { session: key.sessionId } : {}),
+  });
+  const next: Index = await request('/index?' + params);
   return resolvePin(pin, next.artifacts ?? []);
 }
 function schedulePinRefresh() {
   clearTimeout(viewerRefreshTimer);
   if (!dialog.open || !dialog.classList.contains('viewer-dialog') || !viewerSelected || !pinForViewer(viewerSelected)) return;
   // The tick re-arms even while an editor is open: each attempt skips, so refresh resumes when it closes.
-  if (!periodicRefreshAllowed({ periodic: pinRefresh.periodic, hidden: document.visibilityState !== 'visible', editing: false })) return;
+  if (!periodicRefreshAllowed({ periodic: pinRefresh.periodic, hidden: document.visibilityState !== 'visible' })) return;
   viewerRefreshTimer = setTimeout(() => void refreshViewer(true), PIN_REFRESH_MS);
 }
 /**
@@ -545,7 +557,7 @@ async function refreshViewer(periodic: boolean) {
   const pin = pinForViewer(item);
   if (!pin) return;
   if (dialog.querySelector('[data-annotation-editor="true"]')) {
-    if (!periodic) viewerRefreshStatus.textContent = t('Rafraîchissement suspendu : une annotation est en cours d’édition.');
+    if (!periodic) { viewerRefreshStatus.textContent = t('Rafraîchissement suspendu : une annotation est en cours d’édition.'); viewerRefreshStatus.dataset.tone = 'warning'; }
     // A skipped periodic tick re-arms, so refresh resumes once the editor closes.
     else schedulePinRefresh();
     return;
@@ -553,12 +565,15 @@ async function refreshViewer(periodic: boolean) {
   if (viewerRefreshing) return;
   viewerRefreshing = true;
   const version = modalVersion;
-  if (!periodic) viewerRefreshStatus.textContent = t('Rafraîchissement…');
+  if (!periodic) { viewerRefreshStatus.textContent = t('Rafraîchissement…'); delete viewerRefreshStatus.dataset.tone; }
   try {
-    const target = pin.resourceKey?.kind === 'title' ? await resolvePinnedRow(pin) : item;
+    // A title pin re-resolves its newest exact title; a path pin follows the newest representation of its path.
+    const resolved = pin.resourceKey ? await resolvePinnedRow(pin) : item;
+    const target = resolved ?? (pin.resourceKey?.kind === 'path' ? item : null);
     if (version !== modalVersion) return;
-    if (!target) throw Error('Aucune version ne correspond encore au titre épinglé.');
+    if (!target) throw Error('Aucune version ne correspond encore à la ressource épinglée.');
     const loaded = frameLoaded(viewerPreview), scroll = activePreview ? await scrollPosition(activePreview) : null;
+    const textScroll = viewerPreview.querySelector('.document-text') ? { top: viewerPreview.scrollTop, left: viewerPreview.scrollLeft } : null;
     await display(viewerPreview, target, true);
     if (version !== modalVersion) return;
     if (target !== item) {
@@ -569,11 +584,14 @@ async function refreshViewer(periodic: boolean) {
       if (frameReady) void paintAnnotations();
     }
     if (scroll && activePreview) { await loaded; if (version === modalVersion && activePreview) await restoreScroll(activePreview, scroll); }
+    else if (textScroll && viewerPreview.querySelector('.document-text')) { viewerPreview.scrollTop = textScroll.top; viewerPreview.scrollLeft = textScroll.left; }
     viewerLastRefresh = Date.now();
-    viewerRefreshStatus.textContent = t('Dernier rafraîchissement · {time}', { time: new Date(viewerLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) });
+    delete viewerRefreshStatus.dataset.tone;
+    viewerRefreshStatus.textContent = t('Dernier rafraîchissement · {time}', { time: new Date(viewerLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
   } catch (error) {
     if (version !== modalVersion) return;
     // The previous frame stays untouched and is labelled unavailable; stale bytes never stand in for a new read.
+    viewerRefreshStatus.dataset.tone = 'error';
     viewerRefreshStatus.textContent = t('Rafraîchissement indisponible : {message}', { message: error instanceof Error ? error.message : 'Source indisponible.' });
   } finally { viewerRefreshing = false; schedulePinRefresh(); }
 }
@@ -703,7 +721,7 @@ async function saveAnnotation(value: string) {
   if (!existing) {
     try {
       const refusal = annotationRefusal((await host.storage.keys()).filter(key => key.startsWith(ANNOTATION_PREFIX)).length);
-      if (refusal) { annotationError.textContent = t(refusal); return; }
+      if (refusal) { annotationError.textContent = t(refusal, { count: ANNOTATION_MAX }); return; }
     } catch { annotationError.textContent = t('Annotations indisponibles : stockage local en erreur.'); return; }
   }
   const next = validateAnnotation({ id: existing?.id ?? crypto.randomUUID(), artifactId: item.id, kind: state.kind, ...(state.anchor ? { anchor: state.anchor } : {}), comment, createdAt: existing?.createdAt ?? Date.now(), ...(existing ? { editedAt: Date.now() } : {}) });
@@ -771,22 +789,22 @@ function renderViewerList() {
 }
 function updateViewerChrome(item: Item) {
   viewerTitle.textContent = item.title; viewerTitle.title = item.title;
-  viewerProvenance.textContent = [new Date(item.createdAt).toLocaleString(locale), spaceName(item), item.sessionTitle, t(item.origin), item.format].join(' · ');
+  viewerProvenance.textContent = [new Date(item.createdAt).toLocaleString(locale), spaceName(item), item.sessionTitle, originLabel(item.origin), item.format].join(' · ');
   viewerActions.replaceChildren();
   mountButton(viewerActions, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
   viewerActions.append(pinToggle(item));
   artifactMenu(viewerActions, item, 'viewer', viewerActionStatus, viewerActionError);
   for (const node of viewerList.querySelectorAll<HTMLElement>('[data-id]')) node.setAttribute('aria-pressed', String(node.dataset.id === item.id));
-  const pinned = Boolean(pinForViewer(item));
-  viewerRefreshButton.hidden = !pinned; viewerRefreshButton.disabled = !pinned;
-  viewerRefreshStatus.textContent = pinned && viewerLastRefresh ? t('Dernier rafraîchissement · {time}', { time: refreshTime() }) : '';
+  const isPinned = Boolean(pinForViewer(item));
+  viewerRefreshButton.hidden = !isPinned; viewerRefreshButton.disabled = !isPinned;
+  delete viewerRefreshStatus.dataset.tone;
+  viewerRefreshStatus.textContent = isPinned && viewerLastRefresh ? t('Dernier rafraîchissement · {time}', { time: refreshTime() }) : '';
   viewerStatus.textContent = t('{count} ressources', { count: viewerTotal });
 }
-const refreshTime = () => new Date(viewerLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+const refreshTime = () => new Date(viewerLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 async function selectViewer(item: Item) {
   viewerSelected = item; viewerLastRefresh = 0;
-  annotations = []; annotationsArtifact = ''; pendingSelection = null; annotationEditor = null;
-  focusedAnnotation = ''; pendingDelete = ''; resolvedAnnotations = null;
+  resetAnnotations();
   const version = ++modalVersion; activePreview = null;
   viewerActionStatus.textContent = ''; viewerActionError.textContent = '';
   updateViewerChrome(item);
@@ -794,7 +812,7 @@ async function selectViewer(item: Item) {
   try {
     await display(viewerPreview, item, true);
     if (version !== modalVersion) return;
-    if (pinnedPin(item.id)) { viewerLastRefresh = Date.now(); viewerRefreshStatus.textContent = t('Dernier rafraîchissement · {time}', { time: refreshTime() }); }
+    if (pinForViewer(item)) { viewerLastRefresh = Date.now(); delete viewerRefreshStatus.dataset.tone; viewerRefreshStatus.textContent = t('Dernier rafraîchissement · {time}', { time: refreshTime() }); }
     schedulePinRefresh();
   }
   catch (error) {
@@ -858,13 +876,13 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   viewerList = el('nav', 'viewer-list'); viewerList.setAttribute('aria-label', t('Ressources'));
   viewerPreview = el('div', 'expanded-preview viewer-preview');
   viewerActions = el('div', 'viewer-actions');
-  viewerActionStatus = el('p', 'transfer-status'); viewerActionStatus.setAttribute('role', 'status'); viewerActionStatus.setAttribute('aria-atomic', 'true');
+  viewerActionStatus = el('p', 'transfer-status success-status'); viewerActionStatus.setAttribute('role', 'status'); viewerActionStatus.setAttribute('aria-atomic', 'true');
   viewerActionError = el('p', 'error'); viewerActionError.setAttribute('role', 'alert'); viewerActionError.setAttribute('aria-atomic', 'true');
   viewerAnnotations = el('section', 'viewer-annotations'); viewerAnnotations.setAttribute('aria-label', t('Annotations'));
   const annotationsHead = el('header', 'annotations-head');
   annotationAdd = button('', startAnnotation, 'plain-button annotation-add'); annotationAdd.dataset.focus = 'viewer:annotate';
   annotationsHead.append(el('h3', '', t('Annotations')), annotationAdd);
-  annotationStatus = el('p', 'transfer-status'); annotationStatus.setAttribute('role', 'status'); annotationStatus.setAttribute('aria-live', 'polite'); annotationStatus.setAttribute('aria-atomic', 'true');
+  annotationStatus = el('p', 'transfer-status success-status'); annotationStatus.setAttribute('role', 'status'); annotationStatus.setAttribute('aria-live', 'polite'); annotationStatus.setAttribute('aria-atomic', 'true');
   annotationError = el('p', 'error'); annotationError.setAttribute('role', 'alert'); annotationError.setAttribute('aria-atomic', 'true');
   annotationEditorSlot = el('div', 'annotation-editor-slot');
   annotationList = el('ol', 'annotation-list'); annotationList.setAttribute('aria-label', t('Annotations'));
@@ -888,7 +906,7 @@ async function openDetail(item: Item) {
   const dialogStatus = el('p', 'transfer-status'), dialogError = el('p', 'error');
   dialogStatus.setAttribute('role', 'status'); dialogStatus.setAttribute('aria-atomic', 'true');
   dialogError.setAttribute('role', 'alert'); dialogError.setAttribute('aria-atomic', 'true');
-  for (const [label, value] of [['Espace', spaceName(item)], ['Session', item.sessionTitle], ['Création', new Date(item.createdAt).toLocaleString(locale)], ['Type', item.format], ['Origine', t(item.origin)], ['Source', item.path ?? `Message ${item.messageId}`], ['Dossier', item.directory ?? t('Inconnu')]]) list.append(el('dt', '', t(label)), el('dd', '', value));
+  for (const [label, value] of [['Espace', spaceName(item)], ['Session', item.sessionTitle], ['Création', new Date(item.createdAt).toLocaleString(locale)], ['Type', item.format], ['Origine', originLabel(item.origin)], ['Source', item.path ?? `Message ${item.messageId}`], ['Dossier', item.directory ?? t('Inconnu')]]) list.append(el('dt', '', t(label)), el('dd', '', value));
   const detailActions = el('div', 'detail-actions');
   mountButton(detailActions, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
   detailActions.append(pinToggle(item));
@@ -898,8 +916,10 @@ async function openDetail(item: Item) {
   try { await display(preview, item, true); } catch (error) { if (preview.isConnected) preview.replaceChildren(el('p', 'unavailable', t(error instanceof Error ? error.message : 'Source indisponible.'))); }
 }
 function spaceName(item: Item) { return item.spaceKind === 'unknown' ? t('Sources non classées') : item.projectName; }
+const originLabels: Record<string, string> = { 'render.page': 'Page rendue' };
+function originLabel(origin: string) { return t(originLabels[origin] ?? origin); }
 function sourceUrl(item: Item) { const url = new URL('/', location.href); url.searchParams.set('session', item.sessionId); url.searchParams.set('message', item.messageId); return url.href; }
-function referenceText(item: Item) { return t('Artefact : {title}\nEspace : {space}\nSession : {session} ({id})\nMessage : {message}\nSource : {source}\n{url}\nRéférence uniquement ; lire le fichier ou le message source si son contenu est demandé.', { title: item.title, space: spaceName(item), session: item.sessionTitle, id: item.sessionId, message: item.messageId, source: item.path ?? t(item.origin), url: sourceUrl(item) }); }
+function referenceText(item: Item) { return t('Artefact : {title}\nEspace : {space}\nSession : {session} ({id})\nMessage : {message}\nSource : {source}\n{url}\nRéférence uniquement ; lire le fichier ou le message source si son contenu est demandé.', { title: item.title, space: spaceName(item), session: item.sessionTitle, id: item.sessionId, message: item.messageId, source: item.path ?? originLabel(item.origin), url: sourceUrl(item) }); }
 async function attach(item: Item) {
   if (!context.session) return;
   const target = context.session.id;
@@ -934,6 +954,7 @@ function openSettings() {
 function saveSettings() {
   const snapshot = { ...settings };
   saveQueue = saveQueue.catch(() => {}).then(async () => {
+    // One idempotent retry: a transient storage failure must not silently drop the preference.
     try { await host.storage.set('preferences', snapshot); }
     catch { await host.storage.set('preferences', snapshot); }
   }).catch(() => report(Error('Réglages non enregistrés : ils restent actifs pour cette ouverture.')));

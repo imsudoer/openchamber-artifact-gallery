@@ -80,3 +80,20 @@ réel, ni Safari, Firefox ou mobile. L’intégration `5a1a0fc` (réparation
 visuelle du billet 06 : pagination du visualiseur, état indisponible) a été
 fusionnée après la première vérification ; `bun test`, le build, la suite
 navigateur, le benchmark et le site ont été repassés sur l’arbre fusionné.
+
+**Réparation visuelle (cycle 1, 2026-11-01) :** la QA visuelle réelle avait
+mesuré deux défauts. À 360 px, `.viewer-annotations` tombait à 9 px sous le
+pagination et les clics sur « Annoter » / « Enregistrer » étaient interceptés :
+le corps du visualiseur défile désormais sous un pied de page hors flux, la zone
+d’aperçu ne prend plus tout l’espace, et seule la liste d’annotations défile, avec
+l’en-tête et le bouton d’ajout fixes. En thème clair, la marque peinte était
+invisible : le remplissage mélange maintenant la sélection hôte avec l’accent et
+ajoute un soulignement lisible (`--oc-quote-mark-strong`), en clair comme en
+sombre, sans changer le mécanisme de marques du pont vendu. Les confirmations
+d’action prennent le ton succès lisible. Assertions navigateur réelles ajoutées :
+géométrie et test de collision au clic à 360 px, création et enregistrement
+d’une annotation à cette largeur, contraste calculé de la marque en clair et en
+sombre, et non-chevauchement actions/annotations/pagination. Vérification finale :
+`bun test src/` (57 tests, 345 assertions), build, docs, suite navigateur,
+benchmark, site, release dry-run et paquet. Limite inchangée : la QA sur l’hôte
+réel et les autres navigateurs reste non faite.

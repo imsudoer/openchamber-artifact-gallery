@@ -12,13 +12,16 @@ octets de pièces jointes. Ce cache reconstructible utilise le stockage natif
 désinstallation. Les sources restent dans OpenCode et leurs fichiers d’origine.
 Ne publie pas les métadonnées privées du cache.
 
-La copie et le téléchargement relisent la source au moment du geste. Le
-presse-papiers ne reçoit que le contenu de l’artefact, son chemin local ou son nom.
+La copie et le téléchargement relisent la source au moment du geste. Les copies de
+contenu ou de chemin ne reçoivent que le contenu de l’artefact ou son chemin local.
 Le téléchargement écrit les octets originaux dans `~/Downloads` avec un nom sûr et
-sans écrasement ; le service crée le dossier si nécessaire. Aucun des deux ne
-contient de métadonnées de l’index comme les identifiants de session ou de message,
-les noms de projet, les dossiers ou les dates. Une source indisponible échoue avant
-toute écriture.
+sans écrasement ; le service crée le dossier si nécessaire. Ces chemins ne
+contiennent pas de métadonnées de l’index comme les identifiants de session ou de
+message, les noms de projet, les dossiers ou les dates. L’action explicite
+**Copier la référence** d’une pièce jointe sans chemin copie volontairement la même
+référence de provenance bornée que **Ajouter au message** (titre, espace, session,
+message, source et lien) ; elle ne copie jamais le contenu de l’artefact. Une source
+indisponible échoue avant toute écriture.
 
 Le service conserve au maximum 400 Kio de métadonnées sérialisées, évince d’abord
 les sessions les plus anciennement modifiées et ignore celles trop grosses.
