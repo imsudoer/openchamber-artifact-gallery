@@ -445,21 +445,37 @@ try {
     assert.equal(await cardActions.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).count(), 0);
     assert.equal(await cardActions.locator('img').count(), 0);
 
-    // A compact type badge makes broad formats scannable without adding metadata rows.
-    const badge = card.locator('.type-badge');
+    // A compact type badge sits in the metadata row, never over the rendered title.
+    const badge = card.locator('.artifact-meta .type-badge');
     assert.equal(await badge.count(), 1);
+    assert.equal(await card.locator('.artifact-overlay .type-badge').count(), 0);
     assert.equal(await badge.innerText(), 'Page');
     assert.equal(await badge.getAttribute('data-type'), 'page');
     const badgeStyle = await badge.evaluate(node => ({ bg: getComputedStyle(node).backgroundColor, color: getComputedStyle(node).color }));
     assert.notEqual(badgeStyle.bg, 'rgba(0, 0, 0, 0)');
     assert.notEqual(badgeStyle.color, badgeStyle.bg);
     assert(contrast(badgeStyle.color, badgeStyle.bg) >= 4.5);
+    const badgeBox = await badge.boundingBox(), badgeThumbBox = await card.locator('.thumbnail').boundingBox();
+    assert(badgeBox && badgeThumbBox && badgeBox.y >= badgeThumbBox.y + badgeThumbBox.height - 1);
     assert.equal(await uxGuest.locator('.artifact .type-badge').count(), 3);
 
     // Inline SVG icons inherit the host theme and stay decorative.
     const icons = await cardActions.getByRole('button').evaluateAll(nodes => nodes.map(node => ({ stroke: getComputedStyle(node.querySelector('svg')!).stroke, color: getComputedStyle(node).color, fill: node.querySelector('svg')!.getAttribute('fill'), hidden: node.querySelector('svg')!.getAttribute('aria-hidden'), width: node.querySelector('svg')!.getAttribute('width') })));
     assert.equal(icons.length, 4);
     for (const icon of icons) { assert.equal(icon.hidden, 'true'); assert.equal(icon.fill, 'none'); assert.equal(icon.stroke, icon.color); assert.equal(icon.color, 'rgb(170, 170, 170)'); assert.equal(icon.width, '16'); }
+
+    // Toolbar Settings and Refresh keep the host's icon + text language and their names.
+    const toolbarIcon = async (control: any) => ({ count: await control.locator('svg').count(), hidden: await control.locator('svg').getAttribute('aria-hidden'), fill: await control.locator('svg').getAttribute('fill'), width: await control.locator('svg').getAttribute('width'), stroke: await control.locator('svg').evaluate((node: SVGElement) => getComputedStyle(node).stroke) });
+    const settingsControl = uxGuest.getByRole('button', { name: 'Réglages de la galerie' });
+    const refreshControl = uxGuest.getByRole('button', { name: 'Actualiser', exact: true });
+    assert.equal(await settingsControl.innerText(), 'Réglages');
+    assert.equal(await settingsControl.getAttribute('title'), 'Réglages de la galerie');
+    assert.equal(await refreshControl.innerText(), 'Actualiser');
+    assert.equal(await refreshControl.getAttribute('title'), 'Actualiser');
+    for (const control of [settingsControl, refreshControl]) {
+      const shape = await toolbarIcon(control);
+      assert.deepEqual(shape, { count: 1, hidden: 'true', fill: 'none', width: '16', stroke: 'rgb(170, 170, 170)' });
+    }
 
     // The empty Chats chip keeps its muted tone but stays legible next to filled initials.
     const chats = uxGuest.getByRole('button', { name: 'Explorer Chats', exact: true });
@@ -605,6 +621,24 @@ try {
     assert(cardBox && overlayBox && overlayBox.x >= cardBox.x - 1 && overlayBox.x + overlayBox.width <= cardBox.x + cardBox.width + 1);
     assert(thumbBox && overlayBox.y + overlayBox.height <= thumbBox.y + thumbBox.height);
 
+    // At 360px the full-screen button never covers the unavailable placeholder text, in both themes.
+    const missingCard = uxGuest.locator('.artifact').filter({ has: uxGuest.getByRole('button', { name: 'Ouvrir Capture absente', exact: true }) });
+    const placeholderClear = () => missingCard.evaluate(node => {
+      const button = node.querySelector('.artifact-overlay .icon-button')!.getBoundingClientRect();
+      const range = document.createRange(); range.selectNodeContents(node.querySelector('.thumbnail .unavailable')!);
+      return [...range.getClientRects()].every(rect => rect.right <= button.left || rect.left >= button.right || rect.bottom <= button.top || rect.top >= button.bottom);
+    });
+    await missingCard.locator('.thumbnail .unavailable').waitFor();
+    assert.equal(await placeholderClear(), true);
+    await ux.evaluate(() => (window as any).ready(true));
+    await uxFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(250, 250, 250)');
+    await missingCard.locator('.thumbnail .unavailable').waitFor();
+    assert.equal(await placeholderClear(), true);
+    await ux.evaluate(() => (window as any).ready(false));
+    await uxFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(23, 23, 23)');
+    await missingCard.locator('.thumbnail .unavailable').waitFor();
+    assert.equal(await placeholderClear(), true);
+
     // The detail view keeps its direct actions tappable in the same narrow window.
     await open.click();
     await dialog.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
@@ -669,7 +703,8 @@ try {
     const pager = viewerDialog.locator('.viewer-pager');
     const pagerFits = () => pager.evaluate(node => node.scrollWidth <= node.clientWidth);
     const pagerLine = () => pager.locator('span').evaluate(node => node.getClientRects().length);
-    const latestButton = viewerDialog.getByRole('button', { name: 'Dernière version', exact: true });
+    const latestButton = viewerDialog.getByRole('button', { name: 'Plus récent', exact: true });
+    const latestHint = viewerDialog.locator('.viewer-latest-hint');
     const latestStyle = () => latestButton.evaluate(node => { const s = getComputedStyle(node); return { pressed: node.getAttribute('aria-pressed'), bg: s.backgroundColor, color: s.color, shadow: s.boxShadow }; });
 
     // Full-panel viewer from a card: latest version resolved, date and provenance visible.
@@ -694,6 +729,18 @@ try {
     assert.notEqual(pressed.shadow, 'none');
     assert(contrast(pressed.color, pressed.bg) >= 4.5);
 
+    // The clearer label carries an icon, a short visible helper and a full explanation.
+    const latestExplanation = 'Le plus récent par fichier ou titre de page, dans la portée choisie : les fichiers sont regroupés par même chemin, les pages immuables par titre exact.';
+    assert.equal(await latestButton.innerText(), 'Plus récent');
+    assert.equal(await latestButton.locator('svg').count(), 1);
+    assert.equal(await latestButton.getAttribute('title'), latestExplanation);
+    assert.equal(await latestButton.getAttribute('aria-describedby'), 'viewer-latest-help');
+    assert.equal(await viewerDialog.locator('#viewer-latest-help').innerText(), latestExplanation);
+    assert.equal(await latestHint.innerText(), 'Le plus récent par fichier ou titre de page');
+    assert.equal(await latestHint.isVisible(), true);
+    const hintStyle = await latestHint.evaluate(node => ({ whiteSpace: getComputedStyle(node).whiteSpace, ellipsis: getComputedStyle(node).textOverflow }));
+    assert.deepEqual(hintStyle, { whiteSpace: 'nowrap', ellipsis: 'ellipsis' });
+
     // Scope changes re-resolve the latest version: the project has a newer page with the same normalized title.
     await scopeButton('Projet').click();
     await viewerFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte  des services');
@@ -713,6 +760,7 @@ try {
     const resting = await latestStyle();
     assert.equal(resting.pressed, 'false');
     assert.notEqual(resting.bg, pressed.bg);
+    assert.equal(await latestHint.isVisible(), false);
 
     // Closing restores focus, and the viewer filters survive a panel reload.
     await viewer.keyboard.press('Escape');
@@ -724,12 +772,12 @@ try {
     viewerFrame = viewer.frames().find((frame: any) => frame.url().includes('/panel/'))!;
     await viewerFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 5);
     await openCardViewer();
-    assert.equal(await viewerDialog.getByRole('button', { name: 'Dernière version', exact: true }).getAttribute('aria-pressed'), 'false');
+    assert.equal(await viewerDialog.getByRole('button', { name: 'Plus récent', exact: true }).getAttribute('aria-pressed'), 'false');
     assert.equal(await viewerDialog.getByRole('button', { name: 'Filtrer par type' }).innerText(), 'Images');
     assert.equal(await scopeButton('Tout').getAttribute('aria-pressed'), 'true');
 
     // An unavailable source is explicit and replaces the previous frame instead of showing stale bytes.
-    await viewerDialog.getByRole('button', { name: 'Dernière version', exact: true }).click();
+    await viewerDialog.getByRole('button', { name: 'Plus récent', exact: true }).click();
     await viewerDialog.getByRole('button', { name: 'Filtrer par type' }).click();
     await viewerDialog.getByRole('option', { name: 'Tous les types', exact: true }).click();
     await viewerFrame.waitForFunction(() => document.querySelectorAll('.viewer-item').length === 7);
@@ -781,6 +829,9 @@ try {
     assert.equal(await pager.isVisible(), true);
     assert.equal(await pagerFits(), true);
     assert.equal(await pagerLine(), 1);
+    assert.equal(await latestHint.isVisible(), true);
+    assert.equal(await latestHint.evaluate(node => node.getClientRects().length), 1);
+    assert.equal(await viewerDialog.locator('.viewer-toolbar').evaluate(node => node.scrollWidth <= node.clientWidth), true);
     await viewer.setViewportSize({ width: 1180, height: 800 });
 
     // Light theme keeps the same footer fit and a visible pressed toggle.
@@ -819,11 +870,12 @@ try {
 
     // Viewer labels keep French/English parity.
     await viewer.evaluate(() => { (window as any).locale = 'en-US'; (window as any).ready(); });
-    await viewerDialog.getByRole('button', { name: 'Latest version', exact: true }).waitFor();
+    await viewerDialog.getByRole('button', { name: 'Newest', exact: true }).waitFor();
+    assert.equal(await latestHint.innerText(), 'Newest per file or page title');
     assert.equal(await viewerDialog.getByRole('group', { name: 'Viewer scope' }).count(), 1);
     assert.equal(await viewerDialog.getByRole('heading', { name: 'Resources', exact: true }).count(), 1);
     await viewer.evaluate(() => { (window as any).locale = 'fr'; (window as any).ready(); });
-    await viewerDialog.getByRole('button', { name: 'Dernière version', exact: true }).waitFor();
+    await viewerDialog.getByRole('button', { name: 'Plus récent', exact: true }).waitFor();
     await viewer.keyboard.press('Escape');
     await viewerFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
     assert.deepEqual(viewerErrors, []);
@@ -1275,7 +1327,7 @@ try {
     await olderBudget.getByRole('button', { name: 'Plein écran', exact: true }).click();
     await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Budget.csv');
     await pinDialog.getByRole('group', { name: 'Portée du visualiseur' }).getByRole('button', { name: 'Tout', exact: true }).click();
-    await pinDialog.getByRole('button', { name: 'Dernière version', exact: true }).click();
+    await pinDialog.getByRole('button', { name: 'Plus récent', exact: true }).click();
     await pinFrame.waitForFunction(() => document.querySelectorAll('.viewer-item').length > 1);
     await pinDialog.locator(`.viewer-item[data-id="${'b'.repeat(64)}"]`).click();
     await pinFrame.waitForFunction(() => document.querySelector('.viewer-provenance')?.textContent?.includes('Préparer le budget prévisionnel'));
@@ -1455,7 +1507,7 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);

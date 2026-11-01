@@ -29,9 +29,10 @@ Choose **Full screen** on a card thumbnail or in the detail view. The viewer fil
 the panel, keeps the preview sandbox and loading bounds, and closes back to the
 exact card or detail view you came from.
 
-The **Latest version** toggle groups artifacts by resource: files by their
+The **Newest** toggle groups artifacts by resource: files by their
 normalized path, and immutable rendered pages by their exact title within the
-selected scope. Attachments are never grouped. Combine it with the type filter
+selected scope. While it is active, a short helper under the toggle recalls that
+rule; its tooltip gives the full explanation. Attachments are never grouped. Combine it with the type filter
 and the Session, Project/Chats or All scope. The displayed date, space,
 conversation and origin identify the version you are reading. Viewer filters and
 the latest toggle persist on this OpenChamber instance. A missing or moved source

@@ -84,6 +84,7 @@ const exploreButton = button('Explorer', () => projectMenu.showPopover(), 'plain
 exploreButton.setAttribute('aria-haspopup', 'true'); exploreButton.setAttribute('aria-controls', 'project-menu'); exploreButton.setAttribute('aria-expanded', 'false');
 projectMenu.addEventListener('toggle', () => { exploreButton.setAttribute('aria-expanded', String(projectMenu.matches(':popover-open'))); renderSpaces(projectMenu); });
 let search: ReturnType<typeof mountSearchField>, typePicker: ReturnType<typeof mountSelect>, settingsButton: ReturnType<typeof mountButton>, refreshButton: ReturnType<typeof mountButton>;
+let settingsNode: HTMLButtonElement, refreshNode: HTMLButtonElement;
 
 // Bound source reads across thumbnails and the expanded preview, including resource chunks.
 let reads = 0; const waiters: (() => void)[] = [];
@@ -278,7 +279,8 @@ function renderChrome() {
   document.documentElement.lang = locale; document.title = t('Galerie'); header.querySelector('h1')!.textContent = t('Galerie');
   content.setAttribute('aria-label', t('Artefacts')); explorer.setAttribute('aria-label', t('Explorer les espaces')); scopes.setAttribute('aria-label', t('Portée de la galerie')); pinned.setAttribute('aria-label', t('Ressources épinglées'));
   exploreButton.textContent = t('Explorer'); settingsButton.update({ label: t('Réglages') }); refreshButton.update({ label: t('Actualiser') });
-  actions.querySelector('.oc-sdk-btn')?.setAttribute('aria-label', t('Réglages de la galerie'));
+  settingsNode.setAttribute('aria-label', t('Réglages de la galerie')); settingsNode.title = t('Réglages de la galerie');
+  refreshNode.title = t('Actualiser');
   typePicker.update({ options: [{ id: 'all', label: t('Tous les types') }, ...Object.entries(kinds).map(([id, label]) => ({ id, label: t(label) }))] });
   controls.querySelector('.picker button')?.setAttribute('aria-label', t('Filtrer par type'));
   app.dataset.surface = context.surface; app.dataset.density = settings.density;
@@ -301,8 +303,12 @@ function renderChrome() {
 function mount() {
   header.append(el('h1', '', 'Galerie'), actions); actions.append(exploreButton);
   settingsButton = mountButton(actions, { label: t('Réglages'), variant: 'ghost', size: 'sm', onClick: openSettings });
-  actions.lastElementChild?.setAttribute('aria-label', 'Réglages de la galerie');
+  settingsNode = actions.lastElementChild as HTMLButtonElement;
+  settingsNode.setAttribute('aria-label', t('Réglages de la galerie'));
+  settingsNode.prepend(icon('settings'));
   refreshButton = mountButton(actions, { label: t('Actualiser'), variant: 'ghost', size: 'sm', onClick: () => void refresh(true) });
+  refreshNode = actions.lastElementChild as HTMLButtonElement;
+  refreshNode.prepend(icon('refresh'));
   const searchSlot = el('div', 'search'), typeSlot = el('div', 'picker'); controls.append(searchSlot, typeSlot);
   search = mountSearchField(searchSlot, { value: '', label: 'Rechercher les artefacts', placeholder: 'Rechercher', onChange(value) { query = value.slice(0, 1000); search.update({ value: query }); page = 1; clearTimeout(searchTimer); searchTimer = setTimeout(changeView, 180); } });
   typePicker = mountSelect(typeSlot, { value: type, options: [{ id: 'all', label: 'Tous les types' }, ...Object.entries(kinds).map(([id, label]) => ({ id, label }))], onChange(value) { type = value; page = 1; typePicker.update({ value }); changeView(); } });
@@ -387,7 +393,7 @@ function dateLabel(date: Date) {
   const today = new Date(), yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
   return date.toDateString() === today.toDateString() ? t('Aujourd’hui') : date.toDateString() === yesterday.toDateString() ? t('Hier') : date.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
 }
-/** Broad type stays scannable on the thumbnail without adding a metadata row. */
+/** Broad type stays scannable in the metadata row, outside the render's own title. */
 function typeBadge(item: Item) {
   const node = el('span', 'type-badge', t(typeLabels[item.kind] ?? item.format));
   node.dataset.type = item.kind;
@@ -408,7 +414,7 @@ function renderContent() {
     card.dataset.id = item.id; open.dataset.focus = 'card:' + item.id;
     thumb.dataset.id = item.id; thumb.dataset.format = item.format; thumb.append(el('span', 'placeholder', item.format)); open.setAttribute('aria-label', t('Ouvrir {title}', { title: item.title })); open.append(thumb, el('span', 'artifact-title', item.title)); open.title = item.title;
     const meta = el('div', 'artifact-meta'), time = document.createElement('time'); time.dateTime = date.toISOString(); time.textContent = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }); time.title = date.toLocaleString(locale);
-    const session = el('span', '', item.sessionTitle); session.title = item.sessionTitle; meta.append(time, session);
+    const session = el('span', '', item.sessionTitle); session.title = item.sessionTitle; meta.append(typeBadge(item), time, session);
     const foot = el('div', 'artifact-foot'), source = button(spaceName(item), () => setProject(item.projectId), 'artifact-project'), actions = el('div', 'artifact-actions');
     source.title = source.textContent ?? '';
     const add = iconButton('plus', t('Ajouter {title} au message', { title: item.title }), () => void attach(item), 'icon-button quick-attach');
@@ -416,7 +422,7 @@ function renderContent() {
     add.title = context.session ? t('Ajouter au brouillon actif') : t('Ouvre une conversation pour y ajouter cette référence.');
     const overlay = el('div', 'artifact-overlay');
     const maximize = iconButton('maximize', t('Plein écran'), () => void openViewer(item, maximize, 'card'), 'icon-button overlay-action');
-    overlay.append(typeBadge(item), maximize);
+    overlay.append(maximize);
     foot.append(source, actions); actions.append(add, pinToggle(item)); artifactActions(actions, item, 'card', transferStatus, errorLine);
     card.append(open, overlay, meta, foot); grid!.append(card);
     if (settings.previews === 'visible' && (item.kind === 'page' || item.kind === 'image')) observer.observe(thumb);
@@ -870,8 +876,17 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   heading.append(viewerTitle, viewerProvenance);
   head.append(heading, iconButton('close', t('Fermer'), () => void closeViewer(), 'icon-button dialog-close'));
   const toolbar = el('div', 'viewer-toolbar');
-  const latestButton = button('', () => { viewerState.latest = !viewerState.latest; latestButton.setAttribute('aria-pressed', String(viewerState.latest)); saveViewerState(); viewerPage = 1; void loadViewer(); }, 'plain-button viewer-latest');
-  latestButton.textContent = t('Dernière version'); latestButton.setAttribute('aria-pressed', String(viewerState.latest));
+  const latestWrap = el('div', 'viewer-latest-wrap');
+  const latestHelp = el('span', 'visually-hidden', t('Le plus récent par fichier ou titre de page, dans la portée choisie : les fichiers sont regroupés par même chemin, les pages immuables par titre exact.'));
+  latestHelp.id = 'viewer-latest-help';
+  const latestHint = el('span', 'viewer-latest-hint', t('Le plus récent par fichier ou titre de page'));
+  latestHint.hidden = !viewerState.latest;
+  const latestButton = button('', () => { viewerState.latest = !viewerState.latest; latestButton.setAttribute('aria-pressed', String(viewerState.latest)); latestHint.hidden = !viewerState.latest; saveViewerState(); viewerPage = 1; void loadViewer(); }, 'plain-button viewer-latest');
+  latestButton.append(icon('clock'), el('span', '', t('Plus récent')));
+  latestButton.setAttribute('aria-pressed', String(viewerState.latest));
+  latestButton.setAttribute('aria-describedby', latestHelp.id);
+  latestButton.title = latestHelp.textContent!;
+  latestWrap.append(latestButton, latestHint, latestHelp);
   const typeSlot = el('div', 'viewer-type');
   const typeSelect = mountSelect(typeSlot, { value: viewerState.type, options: [{ id: 'all', label: t('Tous les types') }, ...Object.entries(kinds).map(([id, label]) => ({ id, label: t(label) }))], onChange(value) { viewerState.type = value; typeSelect.update({ value }); saveViewerState(); viewerPage = 1; void loadViewer(); } });
   typeSlot.querySelector('button')?.setAttribute('aria-label', t('Filtrer par type'));
@@ -885,7 +900,7 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   viewerRefreshButton = button(t('Rafraîchir la source'), () => void refreshViewer(false), 'plain-button viewer-refresh');
   viewerRefreshButton.hidden = true;
   viewerRefreshStatus = el('p', 'viewer-refresh-status'); viewerRefreshStatus.setAttribute('role', 'status'); viewerRefreshStatus.setAttribute('aria-atomic', 'true');
-  toolbar.append(latestButton, typeSlot, scopeGroup, viewerRefreshButton, viewerStatus, viewerRefreshStatus);
+  toolbar.append(latestWrap, typeSlot, scopeGroup, viewerRefreshButton, viewerStatus, viewerRefreshStatus);
   viewerList = el('nav', 'viewer-list'); viewerList.setAttribute('aria-label', t('Ressources'));
   viewerPreview = el('div', 'expanded-preview viewer-preview');
   viewerActions = el('div', 'viewer-actions');

@@ -29,9 +29,11 @@ Choisis **Plein écran** sur la vignette d’une carte ou dans la vue détaillé
 visualiseur remplit le panneau, conserve le bac d’aperçu et les bornes de
 chargement, et se referme sur exactement la carte ou la vue détaillée d’origine.
 
-L’option **Dernière version** regroupe les artefacts par ressource : les fichiers
+L’option **Plus récent** regroupe les artefacts par ressource : les fichiers
 par chemin normalisé, les pages rendues immuables par titre exact dans la portée
-choisie. Les pièces jointes ne sont jamais regroupées. Combine-la avec le filtre
+choisie. Quand elle est active, une courte aide sous l’option rappelle cette
+règle ; son infobulle donne l’explication complète. Les pièces jointes ne sont
+jamais regroupées. Combine-la avec le filtre
 par type et la portée Session, Projet/Chats ou Tout. La date, l’espace, la
 conversation et l’origine affichés identifient la version lue. Les filtres du
 visualiseur et l’option de dernière version persistent sur cette instance
