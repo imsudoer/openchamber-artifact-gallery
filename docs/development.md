@@ -85,14 +85,69 @@ Node service, authentication and route validation; it does not scan real session
 
 ## CI and publishing
 
-- **Checks**: frozen install, backend tests, build freshness, VitePress build,
-  Chromium extension/site checks, loading bounds and package smoke check on pushes
-  and pull requests.
+- **Checks**: frozen install, backend tests, release contract tests, build
+  freshness, VitePress build, Chromium extension/site checks, loading bounds and
+  package smoke check on pushes to `main` and `develop` and on pull requests.
 - **Compatibility**: baseline and candidate host checks on pushes, pull requests,
   daily and on demand; see [coverage and failure handling](compatibility.md).
 - **Pages**: builds VitePress from `main` and deploys `docs/.vitepress/dist` to GitHub Pages.
-- **Release**: a `v*` tag runs tests and packages a prebuilt archive with checksum.
-  The tag must match `package.json`. A GitHub release uses that exact archive.
+  Internal planning under `docs/specs/` is excluded from the site.
+- **Release pull requests**: `release-please.yml` runs on `develop`, skips tagging
+  and opens or updates the release pull request. A guard skips pushes whose only
+  commits are `docs`, `chore`, `test`, `ci` or `build`, and skips a version that is
+  already prepared for its release branch.
+- **Release branch**: `release-branch.yml` cuts `release/vX.Y.Z` from the prepared
+  commit and opens the pull request to `main`.
+- **Main tag**: `release-tag.yml` creates the annotated tag on `main`, marks the
+  merged release pull request as `autorelease: tagged` (release-please cannot do
+  that when it skips tagging), then opens the `main` → `develop` back-merge. Tags
+  are never created on `develop`.
+- **Hotfix**: `hotfix-release-please.yml` opens a patch release pull request on
+  `main` after a `hotfix/*` pull request merges.
+- **Release**: a `v*` tag runs tests, the release contract, packaging and the
+  package smoke check, then publishes a GitHub release with that version's
+  changelog section and the prebuilt archive. The tag must match `package.json`
+  and be reachable from `main`.
+- **Bundles**: release pull requests only touch version metadata; the existing
+  `git diff --exit-code -- panel/main.js service/main.js` gate proves the bundles
+  stay fresh.
+
+### Release dry-run
+
+```sh
+bun run release:dry-run
+bun run release:dry-run --check
+bun run release:dry-run --from v0.3.0 --date 2026-11-01 --json
+```
+
+The dry-run reads Git and repository files only. It reports whether a release is
+pending or already prepared on the current branch, the SemVer bump, the tag, the
+release branch and the changelog entry. `--check` also validates the
+release-please configuration, the workflow wiring, the single version source and
+the `docs/specs/**` site exclusion. It creates no tag, branch, commit, pull
+request or release and needs no token. Run it on the release branch before
+merging to `main`; `git status` must stay unchanged.
+
+These checks are local and static. They do not call the GitHub API, create a pull
+request or observe a live release; the first real release remains the integration
+test for the PAT, branch protection and label setup.
+
+### Maintainer setup
+
+These settings are required once, outside this repository's files; none is
+applied by the dry-run:
+
+- Create the `develop` integration branch from the current integration branch and
+  make it the base for feature pull requests.
+- A `RELEASE_PLEASE_TOKEN` repository secret: a fine-grained PAT with
+  `contents: write`, `pull-requests: write` and `issues: write` (labels). It is
+  required so release pull requests trigger CI and so the tag push triggers
+  `release.yml`.
+- Protect `main` and `develop` with required pull requests and checks; allow
+  GitHub Actions to create pull requests.
+- Merge release branches and back-merges with merge commits, never squash or
+  rebase. A squash hides the release merge from release-please's marker search.
+- Keep `main` as the default branch so repository-URL installs get released code.
 
 ## Website
 

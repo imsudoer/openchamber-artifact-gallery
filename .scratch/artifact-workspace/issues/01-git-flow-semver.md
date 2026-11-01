@@ -11,17 +11,37 @@ l'incrément de version, le journal et l'étiquette sans rien publier nulle part
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Le modèle de branches est documenté : branche principale stable, branche
+- [x] Le modèle de branches est documenté : branche principale stable, branche
       d'intégration, une branche par billet, branche de release pour publier.
-- [ ] La politique SemVer est documentée : majeure en cas de rupture de contrat
+- [x] La politique SemVer est documentée : majeure en cas de rupture de contrat
       ou de comportement, mineure par fonctionnalité, corrective par correctif.
-- [ ] La version est déclarée à un seul endroit et reportée partout où une
+- [x] La version est déclarée à un seul endroit et reportée partout où une
       version est requise ; l'épinglage par étiquette reste possible.
-- [ ] Une simulation de publication complète (incrément, journal, étiquette)
+- [x] Une simulation de publication complète (incrément, journal, étiquette)
       s'exécute avec succès depuis une branche de release, sans publication, sans
       poussée publique et sans modification de configuration de distribution.
-- [ ] La simulation laisse le dépôt dans son état antérieur après nettoyage et
+- [x] La simulation laisse le dépôt dans son état antérieur après nettoyage et
       est reproductible par une commande documentée, utilisable comme contrôle
       avant toute future publication.
+
+## Vérification (2026-11-01)
+
+- `bun test src/` — 26 tests passent.
+- `bun test/release.ts` — règles d'incrément, journal, dry-run sur une branche de
+  release isolée et contrat des workflows passent.
+- `bun run release:dry-run --check` — passe ; aucune écriture, aucun tag.
+- `bun run build` puis `git diff --exit-code -- panel/main.js service/main.js` —
+  les bundles restent frais.
+- `bun run docs:build` — passe ; `docs/specs/**` est absent de `dist`.
+- `bun run package` puis `bun test/package.ts` — passe.
+
+`package.json` est la source unique de version ; `.release-please-manifest.json`
+est un miroir d'état vérifié, le tag `vX.Y.Z` reste créé sur `main` et le
+`CHANGELOG.md` doit contenir la section correspondante.
+
+Non vérifié en conditions réelles : comportement GitHub de release-please, PAT
+`RELEASE_PLEASE_TOKEN`, protection de `main`/`develop`, création réelle du tag et
+de la release. Aucune poussée, aucun tag, aucune release, aucun réglage de dépôt
+et aucun secret n'a été modifié.

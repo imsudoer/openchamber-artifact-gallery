@@ -466,8 +466,7 @@ Spécifique au jalon 1 (frontière du jalon) :
 - La limite SDK 2.5.2 (échelle d'interface et espacement non transmis) reste
   documentée ; aucune parité d'apparence n'est prétendue.
 - Ce document est un document de planification interne, pas une documentation
-  publique ; son exclusion du site public reste à traiter lors d'une
-  prochaine modification du site.
+  publique ; `docs/specs/**` est exclu du site public VitePress.
 
 ### Politique de modèles
 

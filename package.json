@@ -8,6 +8,7 @@
     "build": "bun build.ts",
     "test": "bun test",
     "package": "bun package.ts",
+    "release:dry-run": "bun release.ts",
     "docs:build": "vitepress build docs"
   },
   "openchamber": {
