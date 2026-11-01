@@ -1233,8 +1233,20 @@ try {
     await pinFrame.waitForFunction(() => document.querySelector('.viewer-provenance')?.textContent?.includes('Budget suivant'));
     assert.equal(await pinFrame.evaluate(() => document.querySelector('#preview-title')?.textContent), 'Budget.csv');
 
-    // At 360px the viewer body ends above the pager, so actions and annotations cannot overlap it.
+    // At 360px the horizontal resource list keeps a real height, and a pointer click selects a chip.
     await pins.setViewportSize({ width: 360, height: 800 });
+    const listMetrics = await pinDialog.locator('.viewer-list').evaluate(node => ({ clientHeight: node.clientHeight, scrollHeight: node.scrollHeight, overflowX: getComputedStyle(node).overflowX }));
+    assert(listMetrics.clientHeight >= 40);
+    assert(listMetrics.scrollHeight >= listMetrics.clientHeight);
+    assert.equal(listMetrics.overflowX, 'auto');
+    const resourceChip = pinDialog.locator(`.viewer-item[data-id="${'a'.repeat(64)}"]`);
+    await resourceChip.scrollIntoViewIfNeeded();
+    const chipHit = await resourceChip.evaluate(node => { const rect = node.getBoundingClientRect(); const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2); return node === target || node.contains(target); });
+    assert.equal(chipHit, true);
+    await resourceChip.click();
+    await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+
+    // The viewer body ends above the pager, so actions and annotations cannot overlap it.
     const bodyBox = await pinDialog.locator('.viewer-body').boundingBox();
     const pagerBox = await pinDialog.locator('.viewer-pager').boundingBox();
     assert(bodyBox && pagerBox && bodyBox.y + bodyBox.height <= pagerBox.y + 1);
@@ -1394,7 +1406,7 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, restored pinned strip styling and 360px fit in both themes, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);
