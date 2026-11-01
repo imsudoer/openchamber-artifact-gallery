@@ -25,9 +25,9 @@ No matches? Clear the filters or widen the scope before refreshing.
 
 ## Open the full-screen viewer
 
-Choose **Full screen** from an artifact's actions menu on a card or in the detail
-view. The viewer fills the panel, keeps the preview sandbox and loading bounds,
-and closes back to the exact card or detail view you came from.
+Choose **Full screen** on a card thumbnail or in the detail view. The viewer fills
+the panel, keeps the preview sandbox and loading bounds, and closes back to the
+exact card or detail view you came from.
 
 The **Latest version** toggle groups artifacts by resource: files by their
 normalized path, and immutable rendered pages by their exact title within the

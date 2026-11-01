@@ -125,7 +125,8 @@ chips that only carry `artifactId` keep opening the detail view.
 
 ### Copy and download
 
-**Copy** and **Download** live in each artifact's overflow menu; **Copy** re-reads
+**Copy** and **Download** are direct actions on every card and in the detail and
+viewer views; **Copy** re-reads
 the source when you act. Rendered pages and local HTML copy their HTML source;
 Markdown, text and CSV/TSV copy their text. Images, PDF, Office and other binary
 files copy their local path; an attachment with no local path gets an explicit
@@ -241,7 +242,8 @@ Verified locally: 34 backend tests / 225 assertions; compiled browser checks for
 scope retention, cross-space attachments, chip reopening, persisted preferences,
 locale priority, loaded fonts, theme tokens, isolation, stale answers, filters,
 desktop/mobile overflow, type-adaptive copy, download, missing-source refusal,
-clipboard refusal, concise overflow menus, inline themed icons, keyboard focus
+clipboard refusal, direct copy/download/full-screen actions with one small overflow
+menu, inline themed icons, keyboard focus
 restoration, reduced motion, live announcements, long unbroken titles and a
 preference-write retry. Real OpenChamber checks observed the running service,
 gallery navigation, provenance attachment without sending, reopening that chip

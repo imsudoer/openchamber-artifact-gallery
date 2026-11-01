@@ -20,8 +20,8 @@ suppression ou un déplacement peut rendre l’aperçu indisponible.
 
 ## Copier ou télécharger
 
-Ouvre le menu d’actions d’une carte, ou celui de la vue détaillée, puis choisis
-**Copier**. Une page rendue ou un HTML local copie sa source HTML ; Markdown,
+Utilise **Copier** directement sur une carte, ou dans la vue détaillée et le
+visualiseur. Une page rendue ou un HTML local copie sa source HTML ; Markdown,
 texte et CSV/TSV copient leur texte. Les images, PDF, fichiers bureautiques et
 autres binaires copient leur chemin local ; une pièce jointe sans chemin propose
 **Copier la référence**, qui copie la même référence de provenance bornée que
@@ -29,7 +29,7 @@ autres binaires copient leur chemin local ; une pièce jointe sans chemin propos
 son contenu. Le presse-papiers accepte jusqu’à 32 000 caractères ; au-delà, l’échec
 est explicite, et un refus du presse-papiers s’affiche comme une erreur.
 
-Choisis **Télécharger** dans le même menu pour enregistrer les octets originaux
+Choisis **Télécharger** à côté pour enregistrer les octets originaux
 dans ton dossier Téléchargements. Le nom vient du fichier d’origine ou du
 titre ; un nom déjà pris reçoit un suffixe numérique. Une page rendue enregistre
 sa source HTML. Une source supprimée ou déplacée échoue avant toute écriture. Les

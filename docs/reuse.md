@@ -20,7 +20,7 @@ files may no longer be available.
 
 ## Copy or download
 
-Open a card's actions menu, or the detail view's, and choose **Copy**. Rendered
+Use **Copy** directly on a card, or in the detail and viewer views. Rendered
 pages and local HTML copy their HTML source; Markdown, text and CSV/TSV copy
 their text. Images, PDF, Office and other binary files copy their local path; an
 attachment with no path gets **Copy reference**, which copies the same bounded
@@ -28,7 +28,7 @@ provenance reference as **Add to message** (title, space, session, message, sour
 and link), never its content. The clipboard accepts up to 32,000 characters; longer
 content fails explicitly, and a clipboard refusal is shown as an error.
 
-Choose **Download** in the same menu to save the original bytes to your
+Choose **Download** next to it to save the original bytes to your
 Downloads folder. The name comes from the original file or the title; an
 existing name gets a numeric suffix. A rendered page saves its HTML source. A
 missing or moved source fails before any file is written. Content and path copies

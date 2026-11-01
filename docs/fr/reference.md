@@ -35,7 +35,8 @@ Ce budget ne plafonne ni la mémoire d’image décodée ni la RAM totale.
 
 ## Copie et téléchargement
 
-La copie relit la source au moment du geste : source HTML pour une page ou un HTML
+**Copier** et **Télécharger** sont des actions directes sur chaque carte et dans la
+vue détaillée comme dans le visualiseur. La copie relit la source au moment du geste : source HTML pour une page ou un HTML
 local, texte pour Markdown/texte/CSV/TSV, chemin local pour les binaires, et
 référence de provenance bornée pour une pièce jointe sans chemin. Cette action
 explicite **Copier la référence** reprend la référence d’**Ajouter au message**

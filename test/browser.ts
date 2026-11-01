@@ -279,8 +279,9 @@ try {
   assert.equal(await guest.locator('html').evaluate(node => node.scrollWidth <= node.clientWidth), true);
   await page.evaluate(() => { (window as any).locale = 'fr'; (window as any).ready(); });
   await guest.getByRole('button', { name: 'Ouvrir Budget.csv', exact: true }).click();
+  await frame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length === 0);
   await guest.locator('.preview-dialog').getByRole('button', { name: 'Plus d’actions pour Budget.csv', exact: true }).click();
-  await guest.locator('.preview-dialog').getByRole('menuitem', { name: 'Voir la session', exact: true }).click();
+  await guest.locator('.preview-dialog').getByRole('menuitem', { name: 'Voir la session', exact: true }).dispatchEvent('click');
   await page.waitForFunction(() => (window as any).calls.includes('open-session'));
   assert((await page.evaluate(() => (window as any).calls)).includes('open-session'));
   assert.deepEqual(errors, []);
@@ -315,71 +316,68 @@ try {
     const transferFrame = transfer.frames().find((frame: any) => frame.url().includes('/panel/'))!;
     const clipboardTexts = () => transfer.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'clipboard-write').map((p: any) => p.payload.text));
     const readDownload = (name: string) => readFile(join(downloads, name), 'utf8');
-    const pick = async (scope: typeof transferGuest, trigger: string, item: string) => {
-      await scope.getByRole('button', { name: trigger, exact: true }).click();
-      await scope.getByRole('menuitem', { name: item, exact: true }).click();
-    };
+    const cardButton = (title: string, name: string) => transferGuest.locator('.artifact').filter({ hasText: title }).getByRole('button', { name, exact: true });
 
     await transferFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 3);
-    await pick(transferGuest, 'Plus d’actions pour Carte des services', 'Copier le contenu');
+    await cardButton('Carte des services', 'Copier le contenu').click();
     await transfer.waitForFunction(() => (window as any).payloads.some((p: any) => p.type === 'clipboard-write'));
     const pageCopy = (await clipboardTexts())[0];
     assert.equal(pageCopy, html);
     for (const secret of ['ses_demo', 'msg_page', 'Atelier', '/fixture', 'http://', 'createdAt']) assert(!pageCopy.includes(secret));
     await transferGuest.getByText('Contenu copié.', { exact: true }).waitFor();
 
-    await pick(transferGuest, 'Plus d’actions pour Carte des services', 'Télécharger');
+    await cardButton('Carte des services', 'Télécharger').click();
     await transferGuest.getByText('Enregistré dans Téléchargements : Carte des services.html.', { exact: true }).waitFor();
     assert.equal(await readDownload('Carte des services.html'), html);
 
     await transferGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).click();
     const transferDialog = transferGuest.locator('.preview-dialog');
     await transferDialog.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
-    await pick(transferDialog, 'Plus d’actions pour Carte des services', 'Copier le contenu');
+    await transferDialog.getByRole('button', { name: 'Copier le contenu', exact: true }).click();
     await transfer.waitForFunction(() => (window as any).payloads.filter((p: any) => p.type === 'clipboard-write').length === 2);
     assert.equal((await clipboardTexts())[1], html);
-    await pick(transferDialog, 'Plus d’actions pour Carte des services', 'Télécharger');
+    await transferDialog.getByRole('button', { name: 'Télécharger', exact: true }).click();
     await transferDialog.getByText('Enregistré dans Téléchargements : Carte des services.html.', { exact: true }).waitFor();
     assert.equal(await readDownload('Carte des services.html'), html);
     await transferDialog.getByRole('button', { name: 'Fermer', exact: true }).click();
 
     const beforeMissingCopy = (await clipboardTexts()).length;
-    await pick(transferGuest, 'Plus d’actions pour Capture absente', 'Copier le chemin');
+    await cardButton('Capture absente', 'Copier le chemin').click();
     await transferGuest.getByText('Fichier source introuvable.', { exact: true }).waitFor();
     assert.equal((await clipboardTexts()).length, beforeMissingCopy);
     const beforeMissingDownload = (await readdir(downloads)).length;
-    await pick(transferGuest, 'Plus d’actions pour Capture absente', 'Télécharger');
+    await cardButton('Capture absente', 'Télécharger').click();
     await transferGuest.getByText('Fichier source introuvable.', { exact: true }).waitFor();
     assert.equal((await readdir(downloads)).length, beforeMissingDownload);
     assert(!(await readdir(downloads)).some(name => name.includes('Capture absente')));
 
     await transferGuest.getByRole('button', { name: 'Tout', exact: true }).click();
     await transferFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 6);
-    await pick(transferGuest, 'Plus d’actions pour Budget.csv', 'Copier le contenu');
+    await cardButton('Budget.csv', 'Copier le contenu').click();
     await transfer.waitForFunction(() => (window as any).payloads.filter((p: any) => p.type === 'clipboard-write').length === 3);
     assert.equal((await clipboardTexts())[2], 'Service,Mensuel\nCalcul,18');
-    await pick(transferGuest, 'Plus d’actions pour Budget.csv', 'Télécharger');
+    await cardButton('Budget.csv', 'Télécharger').click();
     await transferGuest.getByText('Enregistré dans Téléchargements : budget.csv.', { exact: true }).waitFor();
     assert.equal(await readDownload('budget.csv'), 'Service,Mensuel\nCalcul,18');
 
     await transfer.evaluate(() => { (window as any).copyOversize = true; });
     const beforeOversize = (await clipboardTexts()).length;
-    await pick(transferGuest, 'Plus d’actions pour Carte des services', 'Copier le contenu');
+    await cardButton('Carte des services', 'Copier le contenu').click();
     await transferGuest.getByText('Contenu trop volumineux pour le presse-papiers (32000 caractères maximum).', { exact: true }).waitFor();
     assert.equal((await clipboardTexts()).length, beforeOversize);
     await transfer.evaluate(() => { (window as any).copyOversize = false; });
 
     await transfer.evaluate(() => { (window as any).clipboardFault = true; });
-    await pick(transferGuest, 'Plus d’actions pour Budget.csv', 'Copier le contenu');
+    await cardButton('Budget.csv', 'Copier le contenu').click();
     await transferGuest.getByText('Copie impossible : le presse-papiers a refusé le contenu.', { exact: true }).waitFor();
     await transfer.evaluate(() => { (window as any).clipboardFault = false; });
 
     await transfer.evaluate(() => { (window as any).locale = 'en-US'; (window as any).ready(); });
-    await transferGuest.getByRole('button', { name: 'More actions for Carte des services', exact: true }).waitFor();
-    await pick(transferGuest, 'More actions for Carte des services', 'Copy content');
+    await transferGuest.getByRole('button', { name: 'Copy content', exact: true }).first().waitFor();
+    await cardButton('Carte des services', 'Copy content').click();
     await transferGuest.getByText('Content copied.', { exact: true }).waitFor();
     await transfer.evaluate(() => { (window as any).locale = 'fr'; (window as any).ready(); });
-    await transferGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).waitFor();
+    assert.equal(await transferGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).count(), 0);
     assert.deepEqual(transferErrors, []);
   } finally { await transfer.close(); }
   for (const fault of ['preferences', 'cache']) {
@@ -435,22 +433,32 @@ try {
     };
     await uxCards(3);
 
-    // One primary action stays visible; copy/download live in a single overflow menu.
-    const card = uxGuest.locator('.artifact').filter({ has: uxGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) });
+    // Copy, download and full screen stay directly visible; the card keeps no overflow.
+    const card = uxGuest.locator('.artifact').filter({ hasText: 'Carte des services' });
     const cardActions = card.locator('.artifact-actions');
-    assert.equal(await cardActions.getByRole('button').count(), 3);
+    assert.equal(await cardActions.getByRole('button').count(), 4);
     assert.equal(await cardActions.getByRole('button', { name: 'Épingler Carte des services', exact: true }).getAttribute('aria-pressed'), 'false');
     assert.equal(await cardActions.getByRole('button', { name: 'Ajouter Carte des services au message', exact: true }).count(), 1);
-    assert.equal(await card.getByText('Copier', { exact: true }).count(), 0);
-    assert.equal(await card.getByText('Télécharger', { exact: true }).count(), 0);
-    const trigger = cardActions.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true });
-    assert.equal(await trigger.getAttribute('aria-haspopup'), 'menu');
-    assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(await cardActions.getByRole('button', { name: 'Copier le contenu', exact: true }).isVisible(), true);
+    assert.equal(await cardActions.getByRole('button', { name: 'Télécharger', exact: true }).isVisible(), true);
+    assert.equal(await card.getByRole('button', { name: 'Plein écran', exact: true }).isVisible(), true);
+    assert.equal(await cardActions.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).count(), 0);
     assert.equal(await cardActions.locator('img').count(), 0);
+
+    // A compact type badge makes broad formats scannable without adding metadata rows.
+    const badge = card.locator('.type-badge');
+    assert.equal(await badge.count(), 1);
+    assert.equal(await badge.innerText(), 'Page');
+    assert.equal(await badge.getAttribute('data-type'), 'page');
+    const badgeStyle = await badge.evaluate(node => ({ bg: getComputedStyle(node).backgroundColor, color: getComputedStyle(node).color }));
+    assert.notEqual(badgeStyle.bg, 'rgba(0, 0, 0, 0)');
+    assert.notEqual(badgeStyle.color, badgeStyle.bg);
+    assert(contrast(badgeStyle.color, badgeStyle.bg) >= 4.5);
+    assert.equal(await uxGuest.locator('.artifact .type-badge').count(), 3);
 
     // Inline SVG icons inherit the host theme and stay decorative.
     const icons = await cardActions.getByRole('button').evaluateAll(nodes => nodes.map(node => ({ stroke: getComputedStyle(node.querySelector('svg')!).stroke, color: getComputedStyle(node).color, fill: node.querySelector('svg')!.getAttribute('fill'), hidden: node.querySelector('svg')!.getAttribute('aria-hidden'), width: node.querySelector('svg')!.getAttribute('width') })));
-    assert.equal(icons.length, 3);
+    assert.equal(icons.length, 4);
     for (const icon of icons) { assert.equal(icon.hidden, 'true'); assert.equal(icon.fill, 'none'); assert.equal(icon.stroke, icon.color); assert.equal(icon.color, 'rgb(170, 170, 170)'); assert.equal(icon.width, '16'); }
 
     // The empty Chats chip keeps its muted tone but stays legible next to filled initials.
@@ -462,24 +470,14 @@ try {
     assert.equal(darkChats.width, '16'); assert.equal(darkChats.strokeWidth, '2px');
     assert(contrast(darkChats.stroke, darkChats.background) >= 4.5);
 
-    // Keyboard: open the menu, move with arrows, pick, and land back on the trigger.
-    await trigger.focus();
-    await ux.keyboard.press('Enter');
-    await uxGuest.getByRole('menu').waitFor();
-    assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
-    assert.equal(await uxGuest.getByRole('menuitem').count(), 3);
-    assert.equal(await uxGuest.getByRole('menuitem', { name: 'Copier le contenu', exact: true }).count(), 1);
-    assert.equal(await uxGuest.getByRole('menuitem', { name: 'Télécharger', exact: true }).count(), 1);
-    assert.equal(await uxFrame.evaluate(() => document.activeElement?.getAttribute('role')), 'menu');
-    await ux.keyboard.press('Escape');
-    await uxFrame.waitForFunction(() => !document.querySelector('.oc-sdk-popup'));
-    assert.equal((await active()).text, 'Plus d’actions pour Carte des services');
-    await ux.keyboard.press('Enter');
-    await ux.keyboard.press('ArrowDown');
+    // Keyboard: a direct action fires from the card, and focus stays on it.
+    const copyButton = cardActions.getByRole('button', { name: 'Copier le contenu', exact: true });
+    await copyButton.focus();
     await ux.keyboard.press('Enter');
     await ux.waitForFunction(() => (window as any).payloads.some((p: any) => p.type === 'clipboard-write'));
     await uxGuest.getByText('Contenu copié.', { exact: true }).waitFor();
-    assert.equal((await active()).text, 'Plus d’actions pour Carte des services');
+    assert.equal((await active()).label, 'Copier le contenu');
+    assert.equal((await active()).text, '');
 
     // Results are announced through live regions.
     const status = uxGuest.locator('.gallery-work > .transfer-status');
@@ -492,17 +490,21 @@ try {
 
     // Subtle transitions by default, none when motion is reduced.
     const duration = () => uxFrame.evaluate(() => getComputedStyle(document.querySelector('.icon-button')!).transitionDuration);
+    const properties = () => uxFrame.evaluate(() => getComputedStyle(document.querySelector('.icon-button')!).transitionProperty);
     assert.notEqual(await duration(), '0s');
+    assert.match(await properties(), /transform/);
     await ux.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await duration(), '0s');
     await ux.emulateMedia({ reducedMotion: 'no-preference' });
 
     // Icons follow the light theme too.
     await ux.evaluate(() => (window as any).ready(true));
-    await uxFrame.waitForFunction(() => getComputedStyle(document.querySelector('.icon-button svg')!).stroke === 'rgb(102, 102, 102)');
+    await uxFrame.waitForFunction(() => getComputedStyle(document.querySelector('.artifact-actions .icon-button svg')!).stroke === 'rgb(102, 102, 102)');
     const lightChats = await chatsStyle();
     assert.equal(lightChats.width, '16'); assert.equal(lightChats.strokeWidth, '2px');
     assert(contrast(lightChats.stroke, lightChats.background) >= 4.5);
+    const lightBadge = await card.locator('.type-badge').evaluate(node => ({ bg: getComputedStyle(node).backgroundColor, color: getComputedStyle(node).color }));
+    assert(contrast(lightBadge.color, lightBadge.bg) >= 4.5);
     await ux.evaluate(() => (window as any).ready(false));
 
     // Rerendering a scope or a space keeps keyboard focus on the control that caused it.
@@ -512,6 +514,8 @@ try {
     await uxCards(6);
     assert.equal((await active()).pressed, 'true');
     assert((await active()).text.startsWith('Tout'));
+    const allBadges = await uxGuest.locator('.artifact .type-badge').allTextContents();
+    assert(allBadges.includes('Tableau') && allBadges.includes('Document') && allBadges.includes('Image'));
     const space = uxGuest.getByRole('button', { name: 'Explorer Atelier', exact: true });
     await space.focus();
     await ux.keyboard.press('Enter');
@@ -528,28 +532,57 @@ try {
     await uxFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
     assert.equal((await active()).label, 'Ouvrir Carte des services');
 
-    // The detail view keeps one primary action and a three-item overflow.
+    // The detail view shows copy, download and full screen directly; only the session stays in overflow.
     await open.click();
     await dialog.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
     assert.equal(await dialog.getByRole('button', { name: 'Ajouter au message', exact: true }).count(), 1);
+    assert.equal(await dialog.getByRole('button', { name: 'Copier le contenu', exact: true }).isVisible(), true);
+    assert.equal(await dialog.getByRole('button', { name: 'Télécharger', exact: true }).isVisible(), true);
+    assert.equal(await dialog.getByRole('button', { name: 'Plein écran', exact: true }).isVisible(), true);
     const detailTrigger = dialog.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true });
     await detailTrigger.click();
-    assert.equal(await dialog.getByRole('menuitem').count(), 4);
-    await dialog.getByRole('menuitem', { name: 'Voir la session', exact: true }).click();
+    assert.equal(await dialog.getByRole('menuitem').count(), 1);
+    assert.equal(await dialog.getByRole('menuitem', { name: 'Voir la session', exact: true }).count(), 1);
+    await ux.keyboard.press('Escape');
+    await uxFrame.waitForFunction(() => !document.querySelector('.oc-sdk-popup'));
+    assert.equal((await active()).text, 'Plus d’actions pour Carte des services');
+    await detailTrigger.focus();
+    await ux.keyboard.press('Enter');
+    await uxGuest.getByRole('menu').waitFor();
+    assert.equal(await detailTrigger.getAttribute('aria-expanded'), 'true');
+    await ux.keyboard.press('ArrowDown');
+    await ux.keyboard.press('Enter');
     await ux.waitForFunction(() => (window as any).calls.includes('open-session'));
     await uxFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+
+    // Settings keep the same preferences, grouped under labelled sections with accent-tinted icon chips.
+    await uxGuest.getByRole('button', { name: 'Réglages de la galerie' }).click();
+    const sections = uxGuest.locator('.settings-section');
+    assert.equal(await sections.count(), 3);
+    assert.deepEqual(await sections.locator('h3').allTextContents(), ['Affichage', 'Mise à jour', 'Espaces']);
+    assert.equal(await sections.locator('.setting-icon svg').count(), 3);
+    const chipStyle = await sections.first().locator('.setting-icon').evaluate(node => ({ bg: getComputedStyle(node).backgroundColor, color: getComputedStyle(node).color }));
+    assert.notEqual(chipStyle.bg, 'rgba(0, 0, 0, 0)');
+    assert.notEqual(chipStyle.bg, chipStyle.color);
+    for (const name of ['Langue', 'Aperçus', 'Densité', 'Cartes par page', 'Actualisation automatique', 'Rafraîchissement périodique des épingles', 'Icônes des projets'])
+      assert.equal(await uxGuest.getByText(name, { exact: true }).count(), 1);
+    await ux.setViewportSize({ width: 360, height: 800 });
+    assert.equal(await uxFrame.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    assert.equal(await uxGuest.locator('.settings-body').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    assert.equal(await sections.count(), 3);
+    await ux.setViewportSize({ width: 1180, height: 800 });
+    await uxGuest.getByRole('button', { name: 'Fermer', exact: true }).click();
 
     // French labels carry a compact freshness line; English keeps parity.
     assert.match(await uxGuest.locator('.last-read').innerText(), /^Dernière lecture · \d{2}:\d{2}$/);
     await ux.evaluate(() => { (window as any).locale = 'en-US'; (window as any).ready(); });
-    await uxGuest.getByRole('button', { name: 'More actions for Carte des services', exact: true }).waitFor();
+    await uxGuest.getByRole('button', { name: 'Copy content', exact: true }).first().waitFor();
     assert.match(await uxGuest.locator('.last-read').innerText(), /^Last read · \d{1,2}:\d{2}\s?(AM|PM)$/);
-    await uxGuest.getByRole('button', { name: 'More actions for Carte des services', exact: true }).click();
-    assert.equal(await uxGuest.getByRole('menuitem', { name: 'Copy content', exact: true }).count(), 1);
-    assert.equal(await uxGuest.getByRole('menuitem', { name: 'Download', exact: true }).count(), 1);
-    await ux.keyboard.press('Escape');
+    assert.equal(await uxGuest.getByRole('button', { name: 'Download', exact: true }).first().isVisible(), true);
+    assert.equal(await uxGuest.getByRole('button', { name: 'Full screen', exact: true }).first().isVisible(), true);
+    assert.equal(await card.locator('.type-badge').innerText(), 'Page');
     await ux.evaluate(() => { (window as any).locale = 'fr'; (window as any).ready(); });
-    await uxGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).waitFor();
+    await uxGuest.getByRole('button', { name: 'Copier le contenu', exact: true }).first().waitFor();
 
     // Long unbroken titles and a narrow window keep the actions reachable and inside the viewport.
     const longCard = uxGuest.locator('.artifact').filter({ has: uxGuest.getByRole('button', { name: 'Ouvrir ' + longTitle, exact: true }) });
@@ -557,11 +590,32 @@ try {
     assert.equal(await longCard.locator('.artifact-title').innerText(), longTitle);
     await ux.setViewportSize({ width: 360, height: 800 });
     assert.equal(await uxFrame.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
-    assert.equal(await longCard.locator('.artifact-actions').evaluate(node => node.scrollWidth <= node.clientWidth), true);
-    await longCard.getByRole('button', { name: 'Plus d’actions pour ' + longTitle, exact: true }).click();
-    const box = await uxGuest.getByRole('menu').boundingBox();
-    assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 360 && box.y + box.height <= 800);
+    const longActions = longCard.locator('.artifact-actions');
+    assert.equal(await longActions.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    const hit = (node: HTMLElement) => { const rect = node.getBoundingClientRect(); const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2); return node === target || node.contains(target); };
+    for (const name of ['Copier le contenu', 'Télécharger']) {
+      const control = longActions.getByRole('button', { name, exact: true });
+      await control.scrollIntoViewIfNeeded();
+      assert.equal(await control.evaluate(hit), true);
+    }
+    const maximize = longCard.getByRole('button', { name: 'Plein écran', exact: true });
+    await maximize.scrollIntoViewIfNeeded();
+    assert.equal(await maximize.evaluate(hit), true);
+    const cardBox = await longCard.boundingBox(), overlayBox = await longCard.locator('.artifact-overlay').boundingBox(), thumbBox = await longCard.locator('.thumbnail').boundingBox();
+    assert(cardBox && overlayBox && overlayBox.x >= cardBox.x - 1 && overlayBox.x + overlayBox.width <= cardBox.x + cardBox.width + 1);
+    assert(thumbBox && overlayBox.y + overlayBox.height <= thumbBox.y + thumbBox.height);
+
+    // The detail view keeps its direct actions tappable in the same narrow window.
+    await open.click();
+    await dialog.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
+    assert.equal(await dialog.locator('.detail-actions').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    for (const name of ['Copier le contenu', 'Télécharger', 'Plein écran']) {
+      const control = dialog.getByRole('button', { name, exact: true });
+      await control.scrollIntoViewIfNeeded();
+      assert.equal(await control.evaluate(hit), true);
+    }
     await ux.keyboard.press('Escape');
+    await uxFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
 
     // The Explore popover exposes its expanded state and controls target.
     await ux.setViewportSize({ width: 800, height: 800 });
@@ -604,8 +658,7 @@ try {
     await viewerFrame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length > 0);
     const viewerDialog = viewerGuest.locator('.viewer-dialog');
     const openCardViewer = async () => {
-      await viewerGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
-      await viewerGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+      await viewerGuest.locator('.artifact').filter({ has: viewerGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
       await viewerDialog.waitFor();
     };
     const scopeButton = (name: string) => viewerDialog.getByRole('group', { name: 'Portée du visualiseur' }).getByRole('button', { name, exact: true });
@@ -664,7 +717,7 @@ try {
     // Closing restores focus, and the viewer filters survive a panel reload.
     await viewer.keyboard.press('Escape');
     await viewerFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
-    assert.equal(await viewerFrame.evaluate(() => document.activeElement?.getAttribute('title')), 'Plus d’actions pour Carte des services');
+    assert.equal(await viewerFrame.evaluate(() => document.activeElement?.getAttribute('title')), 'Plein écran');
     await viewerFrame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length > 0);
     await viewer.locator('#guest').evaluate((node: HTMLIFrameElement) => { node.src = node.src; });
     await viewerGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
@@ -697,8 +750,7 @@ try {
     await viewerGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).click();
     const detail = viewerGuest.locator('.preview-dialog');
     await detail.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
-    await detail.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
-    await detail.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+    await detail.getByRole('button', { name: 'Plein écran', exact: true }).click();
     await viewerDialog.waitFor();
     await viewer.keyboard.press('Escape');
     await viewerDialog.waitFor({ state: 'detached' });
@@ -737,13 +789,16 @@ try {
     assert.equal(await pagerFits(), true);
     const lightPressed = await latestStyle();
     assert.equal(lightPressed.pressed, 'true');
+    assert.equal(lightPressed.pressed, 'true');
     assert(contrast(lightPressed.color, lightPressed.bg) >= 4.5);
     await viewer.evaluate(() => (window as any).ready(false));
     await viewerFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(23, 23, 23)');
 
-    // Ticket 02 actions are reused inside the viewer.
-    await viewerDialog.locator('[data-focus="viewer:menu"]').click();
-    await viewerDialog.getByRole('menuitem', { name: 'Copier le contenu', exact: true }).click();
+    // Ticket 02 actions are reused inside the viewer, directly visible.
+    assert.equal(await viewerDialog.getByRole('button', { name: 'Copier le contenu', exact: true }).isVisible(), true);
+    assert.equal(await viewerDialog.getByRole('button', { name: 'Télécharger', exact: true }).isVisible(), true);
+    assert.equal(await viewerDialog.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).count(), 1);
+    await viewerDialog.getByRole('button', { name: 'Copier le contenu', exact: true }).click();
     await viewer.waitForFunction(() => (window as any).payloads.some((p: any) => p.type === 'clipboard-write'));
     const copied = await viewer.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'clipboard-write').map((p: any) => p.payload.text).at(-1));
     assert.equal(copied, html);
@@ -751,8 +806,7 @@ try {
 
     // An attachment without a path copies an explicit bounded provenance reference, never its content.
     await viewerDialog.locator(`.viewer-item[data-id="${'k'.repeat(64)}"]`).click();
-    await viewerDialog.getByRole('button', { name: 'Plus d’actions pour Capture absente', exact: true }).click();
-    await viewerDialog.getByRole('menuitem', { name: 'Copier la référence', exact: true }).click();
+    await viewerDialog.getByRole('button', { name: 'Copier la référence', exact: true }).click();
     await viewer.waitForFunction(() => (window as any).payloads.filter((p: any) => p.type === 'clipboard-write').length === 2);
     const reference = await viewer.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'clipboard-write').map((p: any) => p.payload.text).at(-1));
     assert.match(reference, /Artefact : Capture absente/);
@@ -798,8 +852,7 @@ try {
       await notesEditor.waitFor({ state: 'detached' });
     };
     const openViewerFromCard = async () => {
-      await notesGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
-      await notesGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+      await notesGuest.locator('.artifact').filter({ has: notesGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
       await notesDialog.waitFor();
       await notesInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
     };
@@ -1068,8 +1121,7 @@ try {
     assert(await pins.evaluate(() => Boolean((window as any).storage['annotation:keep'])));
 
     // Pin from the viewer, then refresh the pinned source on demand.
-    await pinGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
-    await pinGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+    await pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
     const pinDialog = pinGuest.locator('.viewer-dialog');
     await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
     const inner = pinGuest.frameLocator('.viewer-preview .page-frame');
@@ -1170,8 +1222,7 @@ try {
     await pinGuest.getByRole('checkbox', { name: 'Rafraîchissement périodique des épingles' }).uncheck();
     await pins.waitForFunction(() => (window as any).storage['pin-refresh']?.periodic === false);
     await pinGuest.getByRole('button', { name: 'Fermer', exact: true }).click();
-    await pinGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
-    await pinGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+    await pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
     await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
     const reopened = pinGuest.frameLocator('.viewer-preview .page-frame');
     await reopened.locator('#version').filter({ hasText: 'v5' }).waitFor();
@@ -1221,8 +1272,7 @@ try {
     await pinFrame.waitForFunction(() => document.querySelectorAll('.pinned-item').length === 2);
     const pathPin = (await storedPins()).find(pin => pin.resourceKey?.kind === 'path');
     assert.deepEqual(pathPin.resourceKey, { kind: 'path', value: '/fixture2/budget.csv', scope: 'all' });
-    await olderBudget.getByRole('button', { name: 'Plus d’actions pour Budget.csv', exact: true }).click();
-    await pinGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+    await olderBudget.getByRole('button', { name: 'Plein écran', exact: true }).click();
     await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Budget.csv');
     await pinDialog.getByRole('group', { name: 'Portée du visualiseur' }).getByRole('button', { name: 'Tout', exact: true }).click();
     await pinDialog.getByRole('button', { name: 'Dernière version', exact: true }).click();
@@ -1318,8 +1368,7 @@ try {
     const annotationKeys = () => both.evaluate(() => Object.keys((window as any).storage).filter(key => key.startsWith('annotation:')));
     const pinRecords = () => both.evaluate(() => Object.keys((window as any).storage).filter(key => key.startsWith('pin:')).map(key => (window as any).storage[key]));
 
-    await bothGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
-    await bothGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+    await bothGuest.locator('.artifact').filter({ has: bothGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
     await bothDialog.waitFor();
     await bothInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
     await bothPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).waitFor();

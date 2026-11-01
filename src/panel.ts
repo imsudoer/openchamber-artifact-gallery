@@ -24,6 +24,7 @@ const el = (tag: string, className = '', text = '') => { const node = document.c
 const button = (label: string, action: () => void, className = '') => { const node = document.createElement('button'); node.type = 'button'; node.className = className; node.textContent = label; node.onclick = action; return node; };
 const iconButton = (name: IconName, label: string, action: () => void, className = 'icon-button') => { const node = button('', action, className); node.setAttribute('aria-label', label); node.title = label; node.append(icon(name)); return node; };
 const kinds: Record<string, string> = { page: 'Pages inline', image: 'Images', document: 'Documents', table: 'Tableaux' };
+const typeLabels: Record<string, string> = { page: 'Page', image: 'Image', document: 'Document', table: 'Tableau' };
 let context: HostReadyContext, initialized = false, mounted = false;
 let items: Item[] = [], spaces: NonNullable<Index['spaces']> = [], result: Index | null = null;
 let scope: 'session' | 'space' | 'all' = 'session', project = 'all', type = 'all', query = '', page = 1;
@@ -196,19 +197,22 @@ async function loadPinRows() {
   }
   pinRows = next; pinRowsLoaded = true; renderPinned();
 }
-/** One overflow per artifact: copy, download, the session link and the viewer. */
-function artifactMenu(root: HTMLElement, item: Item, surface: 'card' | 'detail' | 'viewer', status: HTMLElement, errors: HTMLElement) {
+/** One small overflow per artifact: only genuinely secondary actions stay there. */
+function artifactActions(root: HTMLElement, item: Item, surface: 'card' | 'detail' | 'viewer', status: HTMLElement, errors: HTMLElement) {
+  const direct = (name: IconName, label: string, action: () => void) => {
+    if (surface === 'card') { const node = iconButton(name, label, action, 'icon-button direct-action'); root.append(node); return node; }
+    const node = button('', action, 'action-button'); node.title = label; node.append(icon(name), el('span', '', label)); root.append(node); return node;
+  };
+  direct('copy', copyLabel(item), () => void copyArtifact(item, status, errors));
+  direct('download', t('Télécharger'), () => void downloadArtifact(item, status, errors));
+  if (surface === 'detail') { const maximize = direct('maximize', t('Plein écran'), () => void openViewer(item, maximize, 'detail')); }
+  if (surface === 'card') return;
   const label = t('Plus d’actions pour {title}', { title: item.title });
   let trigger: HTMLButtonElement | null = null;
   mountMenu(root, {
     label, variant: 'ghost', size: 'sm',
-    items: [
-      { id: 'copy', label: copyLabel(item) },
-      { id: 'download', label: t('Télécharger') },
-      ...(surface === 'card' ? [] : [{ id: 'session', label: t('Voir la session') }]),
-      ...(surface === 'viewer' ? [] : [{ id: 'viewer', label: t('Plein écran') }]),
-    ],
-    onSelect: id => { if (id === 'copy') void copyArtifact(item, status, errors); else if (id === 'download') void downloadArtifact(item, status, errors); else if (id === 'session') void openSession(item); else void openViewer(item, trigger, surface); },
+    items: [{ id: 'session', label: t('Voir la session') }],
+    onSelect: () => void openSession(item),
   });
   trigger = root.lastElementChild!.querySelector('button')!;
   trigger.classList.add('icon-button', 'overflow-trigger');
@@ -383,6 +387,12 @@ function dateLabel(date: Date) {
   const today = new Date(), yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
   return date.toDateString() === today.toDateString() ? t('Aujourd’hui') : date.toDateString() === yesterday.toDateString() ? t('Hier') : date.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
 }
+/** Broad type stays scannable on the thumbnail without adding a metadata row. */
+function typeBadge(item: Item) {
+  const node = el('span', 'type-badge', t(typeLabels[item.kind] ?? item.format));
+  node.dataset.type = item.kind;
+  return node;
+}
 function renderContent() {
   clearThumbnails(); content.replaceChildren();
   if (!items.length) {
@@ -404,8 +414,11 @@ function renderContent() {
     const add = iconButton('plus', t('Ajouter {title} au message', { title: item.title }), () => void attach(item), 'icon-button quick-attach');
     add.disabled = !context.session;
     add.title = context.session ? t('Ajouter au brouillon actif') : t('Ouvre une conversation pour y ajouter cette référence.');
-    foot.append(source, actions); actions.append(add, pinToggle(item)); artifactMenu(actions, item, 'card', transferStatus, errorLine);
-    card.append(open, meta, foot); grid!.append(card);
+    const overlay = el('div', 'artifact-overlay');
+    const maximize = iconButton('maximize', t('Plein écran'), () => void openViewer(item, maximize, 'card'), 'icon-button overlay-action');
+    overlay.append(typeBadge(item), maximize);
+    foot.append(source, actions); actions.append(add, pinToggle(item)); artifactActions(actions, item, 'card', transferStatus, errorLine);
+    card.append(open, overlay, meta, foot); grid!.append(card);
     if (settings.previews === 'visible' && (item.kind === 'page' || item.kind === 'image')) observer.observe(thumb);
   }
   const pagination = el('div', 'pagination');
@@ -793,7 +806,7 @@ function updateViewerChrome(item: Item) {
   viewerActions.replaceChildren();
   mountButton(viewerActions, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
   viewerActions.append(pinToggle(item));
-  artifactMenu(viewerActions, item, 'viewer', viewerActionStatus, viewerActionError);
+  artifactActions(viewerActions, item, 'viewer', viewerActionStatus, viewerActionError);
   for (const node of viewerList.querySelectorAll<HTMLElement>('[data-id]')) node.setAttribute('aria-pressed', String(node.dataset.id === item.id));
   const isPinned = Boolean(pinForViewer(item));
   viewerRefreshButton.hidden = !isPinned; viewerRefreshButton.disabled = !isPinned;
@@ -910,7 +923,7 @@ async function openDetail(item: Item) {
   const detailActions = el('div', 'detail-actions');
   mountButton(detailActions, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
   detailActions.append(pinToggle(item));
-  artifactMenu(detailActions, item, 'detail', dialogStatus, dialogError);
+  artifactActions(detailActions, item, 'detail', dialogStatus, dialogError);
   details.append(list, detailActions, dialogStatus, dialogError, el('p', 'source-note', context.session ? t('Destination : {title}. Seule la référence sera ajoutée.', { title: context.session.title }) : t('Ouvre une conversation pour y ajouter cette référence.')), el('p', 'source-note', t('Aperçu depuis la source. Les anciennes demandes de réponse restent désactivées.')));
   preview.append(el('p', 'source-note', t('Chargement…'))); body.append(preview, details); dialog.append(body); showDialog();
   try { await display(preview, item, true); } catch (error) { if (preview.isConnected) preview.replaceChildren(el('p', 'unavailable', t(error instanceof Error ? error.message : 'Source indisponible.'))); }
@@ -929,26 +942,33 @@ async function attach(item: Item) {
   try { await host.attach(reference); closeDialog(); if (context.session?.id === target && context.surface === 'page') await host.close(); }
   catch (error) { report(error); }
 }
+function settingsSection(title: string, name: IconName) {
+  const section = el('section', 'settings-section'), head = el('header', 'settings-section-head'), chip = el('span', 'setting-icon');
+  chip.append(icon(name, 14)); head.append(chip, el('h3', '', t(title))); section.append(head);
+  return section;
+}
 function openSettings() {
   detail = null; dialogHeader(t('Réglages de la galerie')); dialog.classList.add('settings-dialog'); const body = el('div', 'settings-body');
   body.append(el('p', 'source-note', t('Préférences de cette extension, conservées sur cette instance OpenChamber.')));
+  const display = settingsSection('Affichage', 'display'), updates = settingsSection('Mise à jour', 'refresh'), spacesSection = settingsSection('Espaces', 'folder');
   for (const [key, label, options] of [
     ['language', 'Langue', [{ id: 'auto', label: 'Automatique (OpenChamber)' }, { id: 'en', label: 'English' }, { id: 'fr', label: 'Français' }]],
     ['previews', 'Aperçus', [{ id: 'visible', label: 'Quand la vignette est visible' }, { id: 'manual', label: 'À l’ouverture uniquement' }]],
     ['density', 'Densité', [{ id: 'comfortable', label: 'Confortable' }, { id: 'compact', label: 'Compacte' }]],
     ['pageSize', 'Cartes par page', [{ id: '12', label: '12 cartes' }, { id: '24', label: '24 cartes' }]],
   ] as const) {
-    const row = el('div', 'setting-row'), slot = el('div'); row.append(el('span', '', t(label)), slot); body.append(row);
+    const row = el('div', 'setting-row'), slot = el('div'); row.append(el('span', '', t(label)), slot); display.append(row);
     const select = mountSelect(slot, { value: String(settings[key]), options: options.map(option => ({ ...option, label: t(option.label) })), onChange(value) { select.update({ value }); if (key === 'language') { settings.language = value === 'en' || value === 'fr' ? value : 'auto'; saveSettings(); updateLanguage(); return; } if (key === 'pageSize') settings.pageSize = value === '24' ? 24 : 12; else if (key === 'density') settings.density = value === 'compact' ? 'compact' : 'comfortable'; else settings.previews = value === 'manual' ? 'manual' : 'visible'; saveSettings(); page = 1; changeView(); } }); slot.querySelector('button')?.setAttribute('aria-label', t(label));
   }
-  const row = el('label', 'setting-row'), check = document.createElement('input'); check.type = 'checkbox'; check.checked = settings.automatic; check.onchange = () => { settings.automatic = check.checked; saveSettings(); clearTimeout(timer); if (check.checked) void refresh(); };
-  const iconRow = el('label', 'setting-row'), iconCheck = document.createElement('input'); iconCheck.type = 'checkbox'; iconCheck.checked = settings.projectIcons;
+  const row = el('label', 'setting-row setting-check'), check = document.createElement('input'); check.type = 'checkbox'; check.checked = settings.automatic; check.onchange = () => { settings.automatic = check.checked; saveSettings(); clearTimeout(timer); if (check.checked) void refresh(); };
+  const iconRow = el('label', 'setting-row setting-check'), iconCheck = document.createElement('input'); iconCheck.type = 'checkbox'; iconCheck.checked = settings.projectIcons;
   iconCheck.onchange = () => { settings.projectIcons = iconCheck.checked; saveSettings(); rerender(); renderSpaces(projectMenu); };
-  iconRow.append(el('span', '', t('Icônes des projets')), iconCheck); body.append(iconRow);
-  const pinRow = el('label', 'setting-row'), pinCheck = document.createElement('input'); pinCheck.type = 'checkbox'; pinCheck.checked = pinRefresh.periodic;
+  iconRow.append(el('span', '', t('Icônes des projets')), iconCheck); spacesSection.append(iconRow);
+  const pinRow = el('label', 'setting-row setting-check'), pinCheck = document.createElement('input'); pinCheck.type = 'checkbox'; pinCheck.checked = pinRefresh.periodic;
   pinCheck.onchange = () => { pinRefresh = { periodic: pinCheck.checked }; savePinPreference(); schedulePinRefresh(); };
-  pinRow.append(el('span', '', t('Rafraîchissement périodique des épingles')), pinCheck); body.append(pinRow);
-  row.append(el('span', '', t('Actualisation automatique')), check); body.append(row, el('p', 'source-note', t('2 lectures simultanées · 6 aperçus actifs maximum · pages de 12 ou 24 cartes. Les aperçus hors écran et ceux derrière une fenêtre sont déchargés. Ces limites ne plafonnent pas la RAM totale.')), el('p', 'source-note', t('L’apparence suit les couleurs, polices et arrondis transmis par OpenChamber. Le SDK 2.5.2 ne transmet pas l’échelle ni l’espacement de l’interface ; les polices externes peuvent utiliser une police de repli.')));
+  pinRow.append(el('span', '', t('Rafraîchissement périodique des épingles')), pinCheck);
+  row.append(el('span', '', t('Actualisation automatique')), check); updates.append(row, pinRow);
+  body.append(display, updates, spacesSection, el('p', 'source-note', t('2 lectures simultanées · 6 aperçus actifs maximum · pages de 12 ou 24 cartes. Les aperçus hors écran et ceux derrière une fenêtre sont déchargés. Ces limites ne plafonnent pas la RAM totale.')), el('p', 'source-note', t('L’apparence suit les couleurs, polices et arrondis transmis par OpenChamber. Le SDK 2.5.2 ne transmet pas l’échelle ni l’espacement de l’interface ; les polices externes peuvent utiliser une police de repli.')));
   dialog.append(body); showDialog();
 }
 function saveSettings() {
