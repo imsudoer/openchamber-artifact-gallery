@@ -36,7 +36,7 @@ let detail: Item | null = null;
 let viewerState: ViewerState = { latest: true, scope: 'session', type: 'all' };
 let viewerRows: Item[] = [], viewerSelected: Item | null = null, viewerReturn: Item | null = null;
 let viewerPage = 1, viewerPages = 1, viewerTotal = 0, viewerEpoch = 0, viewerSave = Promise.resolve();
-let viewerTitle: HTMLElement, viewerProvenance: HTMLElement, viewerList: HTMLElement, viewerPreview: HTMLElement, viewerActions: HTMLElement, viewerStatus: HTMLElement, viewerActionStatus: HTMLElement, viewerActionError: HTMLElement;
+let viewerTitle: HTMLElement, viewerProvenance: HTMLElement, viewerList: HTMLElement, viewerPreview: HTMLElement, viewerActions: HTMLElement, viewerStatus: HTMLElement, viewerActionStatus: HTMLElement, viewerActionError: HTMLElement, viewerPager: HTMLElement;
 let viewerRefreshButton: HTMLButtonElement, viewerRefreshStatus: HTMLElement, viewerLastRefresh = 0, viewerRefreshing = false, viewerRefreshTimer: ReturnType<typeof setTimeout>;
 let pins: Pin[] = [], pinRows = new Map<string, Item | 'missing'>(), pinRowsLoaded = false, pinRefresh = { periodic: true };
 let cacheReady = false, cacheRestored = false, cacheSaving = false, disposed = false, cacheWarning = '';
@@ -533,6 +533,12 @@ async function refreshViewer(periodic: boolean) {
     viewerRefreshStatus.textContent = t('Rafraîchissement indisponible : {message}', { message: error instanceof Error ? error.message : 'Source indisponible.' });
   } finally { viewerRefreshing = false; schedulePinRefresh(); }
 }
+function viewerUnavailable(message: string) {
+  const node = el('p', 'viewer-unavailable');
+  node.setAttribute('role', 'alert'); node.setAttribute('aria-atomic', 'true');
+  node.append(icon('alert'), el('span', '', message));
+  return node;
+}
 function renderViewerList() {
   viewerList.replaceChildren(el('h3', '', t('Ressources')));
   for (const row of viewerRows) {
@@ -544,12 +550,10 @@ function renderViewerList() {
     viewerList.append(node);
   }
   if (!viewerRows.length) viewerList.append(el('p', 'source-note', t('Aucune ressource pour ces filtres.')));
-  const pager = el('div', 'viewer-pager');
   const previous = button(t('Page précédente'), () => { viewerPage--; void loadViewer(); }, 'plain-button');
   const next = button(t('Page suivante'), () => { viewerPage++; void loadViewer(); }, 'plain-button');
   previous.disabled = viewerPage <= 1; next.disabled = viewerPage >= viewerPages;
-  pager.append(previous, el('span', '', t('Page {page} / {pages}', { page: viewerPage, pages: viewerPages })), next);
-  viewerList.append(pager);
+  viewerPager.replaceChildren(previous, el('span', '', t('Page {page} / {pages}', { page: viewerPage, pages: viewerPages })), next);
 }
 function updateViewerChrome(item: Item) {
   viewerTitle.textContent = item.title; viewerTitle.title = item.title;
@@ -580,7 +584,7 @@ async function selectViewer(item: Item) {
   catch (error) {
     if (version !== modalVersion) return;
     activePreview = null;
-    viewerPreview.replaceChildren(el('p', 'unavailable', t(error instanceof Error ? error.message : 'Source indisponible.')));
+    viewerPreview.replaceChildren(viewerUnavailable(t(error instanceof Error ? error.message : 'Source indisponible.')));
   }
 }
 async function loadViewer(preferred?: Item) {
@@ -600,7 +604,7 @@ async function loadViewer(preferred?: Item) {
   } catch (error) {
     if (epoch !== viewerEpoch) return;
     viewerRows = []; viewerTotal = 0; renderViewerList();
-    viewerPreview.replaceChildren(el('p', 'unavailable', t(error instanceof Error ? error.message : 'Source indisponible.')));
+    viewerPreview.replaceChildren(viewerUnavailable(t(error instanceof Error ? error.message : 'Source indisponible.')));
     viewerStatus.textContent = '';
   }
 }
@@ -635,9 +639,10 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   viewerActions = el('div', 'viewer-actions');
   viewerActionStatus = el('p', 'transfer-status'); viewerActionStatus.setAttribute('role', 'status'); viewerActionStatus.setAttribute('aria-atomic', 'true');
   viewerActionError = el('p', 'error'); viewerActionError.setAttribute('role', 'alert'); viewerActionError.setAttribute('aria-atomic', 'true');
+  viewerPager = el('div', 'viewer-pager');
   const stage = el('div', 'viewer-stage'); stage.append(viewerPreview, viewerActions, viewerActionStatus, viewerActionError);
   const body = el('div', 'viewer-body'); body.append(viewerList, stage);
-  dialog.append(head, toolbar, body); showDialog();
+  dialog.append(head, toolbar, body, viewerPager); showDialog();
   if (!wasOpen) returnFocus = trigger ?? returnFocus;
   await loadViewer(item);
 }
