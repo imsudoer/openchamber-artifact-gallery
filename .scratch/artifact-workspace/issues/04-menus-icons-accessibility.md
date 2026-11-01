@@ -55,3 +55,11 @@ d'écriture des préférences. La suite de copie/téléchargement du billet 02 p
 inchangée via le menu. Restent hors de cette tranche : le visualiseur immersif,
 les annotations et l'épinglage (billets 06, 09, 10), et la vérification sur
 l'hôte réel local des nouveaux menus.
+
+**Revue visuelle (cycle 1) :** l'avatar Chats vide garde son ton discret mais
+passe à 16 px avec un trait de 2 px, contraste calculé ≥ 4,5:1 en clair et en
+sombre ; la puce de référence n'expose plus d'identifiant interne et affiche le
+titre de l'artefact suivi de son espace (« Release checklist Studio »), tandis
+que l'identité stable reste dans la charge `data`. Captures publiques
+`docs/assets/host-*.png` régénérées avec l'hôte isolé 2.5.2 ; assertions
+navigateur et hôte ajoutées pour les deux défauts.

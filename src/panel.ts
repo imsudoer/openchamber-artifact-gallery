@@ -163,7 +163,7 @@ function renderSpaces(root: HTMLElement) {
     node.setAttribute('aria-label', t('Explorer {name}', { name: space.name })); node.setAttribute('aria-pressed', String(scope === 'all' && project === space.id));
     node.dataset.focus = 'space:' + space.id;
     const chip = el('span', 'space-icon');
-    if (space.id === 'chats') chip.append(icon('chats', 14)); else chip.textContent = space.name.slice(0, 1).toLocaleUpperCase(locale);
+    if (space.id === 'chats') chip.append(icon('chats', 16)); else chip.textContent = space.name.slice(0, 1).toLocaleUpperCase(locale);
     chip.dataset.initial = space.id === 'chats' ? '' : chip.textContent ?? '';
     node.append(chip, el('span', 'space-name', space.name), el('span', 'space-count', String(space.count))); root.append(node);
     if (iconProjects.has(space.id) && (root !== projectMenu || projectMenu.matches(':popover-open'))) projectIcons.attach(chip, space.id);
@@ -379,7 +379,9 @@ function referenceText(item: Item) { return t('Artefact : {title}\nEspace : {spa
 async function attach(item: Item) {
   if (!context.session) return;
   const target = context.session.id;
-  const reference: AttachIssueRequest = { providerId: 'artifact-gallery', id: 'A-' + item.id.slice(0, 16), title: item.title, url: sourceUrl(item), text: referenceText(item), data: { artifactId: item.id, sessionId: item.sessionId, messageId: item.messageId } };
+  // The host renders a guest chip as `${id}: ${title}`; both stay human labels, while the stable artifact id travels in `data`.
+  // shortcut: the host keys chip removal by `id`, so same-title artifacts share it; upgrade if the host exposes a separate unique id.
+  const reference: AttachIssueRequest = { providerId: 'artifact-gallery', id: item.title, title: spaceName(item), url: sourceUrl(item), text: referenceText(item), data: { artifactId: item.id, sessionId: item.sessionId, messageId: item.messageId } };
   try { await host.attach(reference); closeDialog(); if (context.session?.id === target && context.surface === 'page') await host.close(); }
   catch (error) { report(error); }
 }
