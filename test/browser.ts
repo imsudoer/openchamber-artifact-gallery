@@ -142,6 +142,8 @@ try {
   await page.waitForFunction(() => (window as any).calls.includes('attach'));
   const attached = await page.evaluate(() => (window as any).payloads.find((p: any) => p.type === 'attach'));
   assert.equal(attached.target, 'ses_demo'); assert.equal(attached.payload.data.sessionId, 'ses_chat'); assert(!attached.payload.text.includes('<h1>'));
+  assert.equal(attached.payload.id, 'Plan du voyage'); assert.equal(attached.payload.title, 'Chats');
+  assert(!/^A-/.test(attached.payload.id)); assert.equal(attached.payload.data.artifactId, items[3].id);
   await guest.getByRole('button', { name: 'Session', exact: true }).click(); await cards(3);
   await page.evaluate(() => (window as any).switchSession('ses_empty', '/chats/day/empty')); await cards(0);
   await guest.getByRole('heading', { name: 'Cette session n’a pas encore d’artefact', exact: true }).waitFor();
@@ -388,6 +390,10 @@ try {
     const uxCards = (count: number) => uxFrame.waitForFunction((n: number) => document.querySelectorAll('.artifact').length === n, count);
     const active = () => uxFrame.evaluate(() => ({ label: document.activeElement?.getAttribute('aria-label'), text: document.activeElement?.textContent?.trim() ?? '', pressed: document.activeElement?.getAttribute('aria-pressed') }));
     const longTitle = 'Rapport_' + 'x'.repeat(120);
+    const contrast = (a: string, b: string) => {
+      const lum = (rgb: string) => { const [r, g, bl] = (rgb.match(/\d+/g) ?? []).map(Number).map(value => { const c = value / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05);
+    };
     await uxCards(3);
 
     // One primary action stays visible; copy/download live in a single overflow menu.
@@ -406,6 +412,15 @@ try {
     const icons = await cardActions.getByRole('button').evaluateAll(nodes => nodes.map(node => ({ stroke: getComputedStyle(node.querySelector('svg')!).stroke, color: getComputedStyle(node).color, fill: node.querySelector('svg')!.getAttribute('fill'), hidden: node.querySelector('svg')!.getAttribute('aria-hidden'), width: node.querySelector('svg')!.getAttribute('width') })));
     assert.equal(icons.length, 2);
     for (const icon of icons) { assert.equal(icon.hidden, 'true'); assert.equal(icon.fill, 'none'); assert.equal(icon.stroke, icon.color); assert.equal(icon.color, 'rgb(170, 170, 170)'); assert.equal(icon.width, '16'); }
+
+    // The empty Chats chip keeps its muted tone but stays legible next to filled initials.
+    const chats = uxGuest.getByRole('button', { name: 'Explorer Chats', exact: true });
+    const chatsIcon = chats.locator('.space-icon svg');
+    const chatsStyle = () => chatsIcon.evaluate(node => ({ width: node.getAttribute('width'), strokeWidth: getComputedStyle(node).strokeWidth, stroke: getComputedStyle(node).stroke, background: getComputedStyle(node.parentElement!).backgroundColor }));
+    assert.equal(await chatsIcon.count(), 1);
+    const darkChats = await chatsStyle();
+    assert.equal(darkChats.width, '16'); assert.equal(darkChats.strokeWidth, '2px');
+    assert(contrast(darkChats.stroke, darkChats.background) >= 4.5);
 
     // Keyboard: open the menu, move with arrows, pick, and land back on the trigger.
     await trigger.focus();
@@ -445,6 +460,9 @@ try {
     // Icons follow the light theme too.
     await ux.evaluate(() => (window as any).ready(true));
     await uxFrame.waitForFunction(() => getComputedStyle(document.querySelector('.icon-button svg')!).stroke === 'rgb(102, 102, 102)');
+    const lightChats = await chatsStyle();
+    assert.equal(lightChats.width, '16'); assert.equal(lightChats.strokeWidth, '2px');
+    assert(contrast(lightChats.stroke, lightChats.background) >= 4.5);
     await ux.evaluate(() => (window as any).ready(false));
 
     // Rerendering a scope or a space keeps keyboard focus on the control that caused it.
