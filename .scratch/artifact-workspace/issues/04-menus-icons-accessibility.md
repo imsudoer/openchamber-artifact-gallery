@@ -13,21 +13,45 @@ parité française/anglaise complète des nouveaux libellés.
 
 **Blocked by:** 02 (Copie et téléchargement adaptatifs au type d'artefact).
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Chaque action d'artefact est atteignable au clavier, avec focus visible,
+- [x] Chaque action d'artefact est atteignable au clavier, avec focus visible,
       nom accessible et ordre de tabulation cohérent.
-- [ ] Les menus restent concis : actions principales visibles, actions
+- [x] Les menus restent concis : actions principales visibles, actions
       secondaires dans un seul menu de débordement ; aucune liste exhaustive.
-- [ ] Les icônes sont des SVG en ligne dont le trait suit les couleurs du
+- [x] Les icônes sont des SVG en ligne dont le trait suit les couleurs du
       thème de l'hôte, en clair comme en sombre, sans image tramée ni emoji.
-- [ ] Avec la réduction de mouvement active, aucune animation ne joue (ou se
+- [x] Avec la réduction de mouvement active, aucune animation ne joue (ou se
       réduit à un changement instantané) ; par défaut, les transitions restent
       discrètes.
-- [ ] Le succès, l'échec et l'indisponibilité des actions sont annoncés au
+- [x] Le succès, l'échec et l'indisponibilité des actions sont annoncés au
       lecteur d'écran.
-- [ ] Tous les nouveaux libellés existent en français et en anglais et suivent
+- [x] Tous les nouveaux libellés existent en français et en anglais et suivent
       la préférence de langue (automatique ou explicite) déjà en vigueur.
-- [ ] Couverture en vrai navigateur avec hôte synthétique : thème clair/sombre,
+- [x] Couverture en vrai navigateur avec hôte synthétique : thème clair/sombre,
       changement de locale, navigation clavier, réduction de mouvement et
       annonce des états.
+
+**Implémentation (2026-11-01) :** présentation livrée en extension seule, sans
+changement des contrats de copie/téléchargement du billet 02. Chaque carte garde
+**Ajouter au message** visible et regroupe **Copier**/**Télécharger** dans un
+unique menu de débordement ; la vue détaillée y ajoute **Voir la session**. Le
+menu réutilise `mountMenu` du SDK (rôles `menu`/`menuitem`, `aria-haspopup`,
+`aria-expanded`, flèches, Échap, focus rendu au déclencheur). Les icônes sont un
+petit jeu SVG en ligne en `currentColor`, sans image ni emoji ;
+l'icône Chats remplace le glyphe texte. Le focus est restitué après redessin
+d'une portée, d'un espace ou d'une page, après fermeture d'un aperçu ou des
+réglages, et le popover **Explorer** expose `aria-expanded`/`aria-controls`. Les
+résultats passent par des régions `status`/`alert` atomiques ; une ligne
+**Dernière lecture** indique le dernier rafraîchissement. Les écritures de
+préférences sont sérialisées, réessayées une fois et signalées explicitement en
+cas d'échec. Transitions courtes neutralisées par `prefers-reduced-motion`.
+
+Vérifié par `bun test src/` (34 tests, 225 assertions), `bun run build`,
+`bun run docs:build` et la suite navigateur compilée avec hôte synthétique :
+menu clavier et restitution du focus, icônes thémées clair/sombre, locale FR/EN,
+réduction de mouvement, annonces, titre long insécable, fenêtre étroite, refus
+d'écriture des préférences. La suite de copie/téléchargement du billet 02 passe
+inchangée via le menu. Restent hors de cette tranche : le visualiseur immersif,
+les annotations et l'épinglage (billets 06, 09, 10), et la vérification sur
+l'hôte réel local des nouveaux menus.

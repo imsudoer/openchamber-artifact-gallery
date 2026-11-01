@@ -24,6 +24,24 @@ image absente ou une authentification exigée par l’hôte conserve l’initial
 Désactiver libère les images et arrête les requêtes. Seul le réglage est conservé ;
 les images restent en mémoire.
 
+## Actions, icônes et clavier
+
+Chaque carte garde une action principale visible — **Ajouter au message** — et
+regroupe **Copier**, **Télécharger** et, dans la vue détaillée, **Voir la session**
+dans un unique menu de débordement. Les actions utilisent des icônes SVG au trait
+qui reprennent les couleurs de l’hôte en clair comme en sombre ; aucune image
+tramée ni emoji ne remplace un contrôle.
+
+Tout est atteignable au clavier. `Tab` parcourt les contrôles, `Entrée` ou `Espace`
+les active, les flèches circulent dans le menu d’actions et `Échap` le referme. Le
+focus revient au contrôle qui a ouvert un menu, un aperçu ou les réglages, y compris
+quand la galerie redessine une portée, un espace ou une page. Les résultats des
+actions sont annoncés par des régions de statut et d’alerte, et une ligne compacte
+**Dernière lecture** indique le dernier rafraîchissement de l’index.
+
+Les transitions de survol et de focus restent courtes et discrètes. Quand l’hôte
+demande la réduction des animations, transitions et animations sont désactivées.
+
 ## Choisir la langue
 
 Dans **Réglages de la galerie → Langue** :
