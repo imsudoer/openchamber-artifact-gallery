@@ -69,6 +69,31 @@ Dragging from the sandboxed frame into the real host composer did not work in th
 host check; the verified add button is the supported path. Full-content attachment
 and cross-harness mentions are not implemented.
 
+### Anchored annotations
+
+In the viewer, a text selection in an HTML page preview becomes an anchored comment
+through the vendored page bridge: the stored anchor is exactly the bridge's
+`{text, prefix, suffix, start}` in the page's body-text space, capped at 2,000
+characters. A selection the page cannot measure, and any artifact type without a
+page frame, gets an explicit whole-artifact anchor instead of an approximate one.
+Comments can be created, edited, deleted and listed; each one is stored under its
+own instance key `annotation:<uuid>` and keyed to the stable artifact id, so
+unpinning or reopening never hides it. The store refuses explicitly at 500
+annotations and never prunes user data.
+
+Marks are reposted after every preview frame load, and the panel verifies through
+the vendored evaluation bridge which anchors the page actually painted. An anchor
+whose text is gone stays stored and is labelled "anchor not found in this version";
+when the bridge or the Highlight API is unavailable, the panel claims nothing.
+Opening an annotation editor marks it with `data-annotation-editor="true"` so a
+refresh can be suspended.
+
+**Insert a reference** adds a bounded chip through `host.attach` with
+`{artifactId, sessionId, messageId, annotationId, anchor?}`; it never calls
+prompt, send or compose. The chip's link carries an `annotation` parameter.
+Clicking it reopens the viewer on the exact artifact and reveals the anchor; older
+chips that only carry `artifactId` keep opening the detail view.
+
 ### Copy and download
 
 **Copy** and **Download** live in each artifact's overflow menu; **Copy** re-reads

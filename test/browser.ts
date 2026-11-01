@@ -25,7 +25,7 @@ const viewerItems: any[] = [
   ...items,
   { id: 'g'.repeat(64), title: 'Carte des services', kind: 'page', format: 'HTML', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Nouvelle carte', sessionId: 'ses_new', messageId: 'msg_new_page', directory: '/fixture', createdAt: 10, origin: 'render.page' },
   { id: 'h'.repeat(64), title: 'Budget.csv', kind: 'table', format: 'CSV', projectId: 'p2', projectName: 'Maison', sessionTitle: 'Budget suivant', sessionId: 'ses_budget2', messageId: 'msg_budget2', directory: '/fixture2', path: '/fixture2/budget.csv', createdAt: 11, origin: 'Lien du message' },
-  { id: 'i'.repeat(64), title: 'Capture absente', kind: 'image', format: 'PNG', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Dessiner le réseau', sessionId: 'ses_demo', messageId: 'msg_missing2', directory: '/fixture', path: '/fixture/missing.png', createdAt: 12, origin: 'Capture navigateur' },
+  { id: '1'.repeat(64), title: 'Capture absente', kind: 'image', format: 'PNG', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Dessiner le réseau', sessionId: 'ses_demo', messageId: 'msg_missing2', directory: '/fixture', path: '/fixture/missing.png', createdAt: 12, origin: 'Capture navigateur' },
   { id: 'j'.repeat(64), title: 'Carte  des services', kind: 'page', format: 'HTML', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Carte affinée', sessionId: 'ses_refined', messageId: 'msg_refined', directory: '/fixture', createdAt: 13, origin: 'render.page' },
   { id: 'k'.repeat(64), title: 'Capture absente', kind: 'image', format: 'PNG', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Dessiner le réseau', sessionId: 'ses_demo', messageId: 'msg_upload', directory: '/fixture', createdAt: 14, origin: 'Pièce jointe', attachment: true },
 ];
@@ -41,7 +41,7 @@ const library = makeLibrary(items);
 await library.sync(projects, undefined, 'http://127.0.0.1:1234'); await library.settled();
 const viewerLibrary = makeLibrary(viewerItems);
 await viewerLibrary.sync(projects, undefined, 'http://127.0.0.1:1234'); await viewerLibrary.settled();
-const html = `<h1>Réseau local</h1><div class="oc-box"><p>Accès → Services → Stockage</p><div class="oc-bar" style="--value:65%"></div></div><button id="stale">Ancienne réponse</button><script>document.body.dataset.answer=String(openchamber.answer.choice);document.getElementById('stale').onclick=async()=>{try{await openchamber.submit({choice:'b'},'b')}catch{document.getElementById('stale').textContent='Demande fermée'}};try{parent.document.body.dataset.leak='yes'}catch{document.body.dataset.isolated='yes'}</script>`;
+const html = `<h1>Réseau local</h1><div class="oc-box"><p>Accès → Services → Stockage</p><div class="oc-bar" style="--value:65%"></div></div><input id="note" value="Brouillon local"><button id="stale">Ancienne réponse</button><script>document.body.dataset.answer=String(openchamber.answer.choice);document.getElementById('stale').onclick=async()=>{try{await openchamber.submit({choice:'b'},'b')}catch{document.getElementById('stale').textContent='Demande fermée'}};try{parent.document.body.dataset.leak='yes'}catch{document.body.dataset.isolated='yes'}</script>`;
 const shell = `<!doctype html><style>html,body{margin:0;height:100%;background:#171717}iframe{display:block;width:100%;height:100%;border:0}</style><iframe id="guest" src="/panel/index.html" sandbox="allow-scripts"></iframe><script>
 const frame=document.getElementById('guest');window.calls=[];window.payloads=[];window.storage={};window.copyOversize=false;window.clipboardFault=false;Object.defineProperty(window,'preferences',{get(){return window.storage.preferences??null},set(v){window.storage.preferences=v}});window.activeSession={id:'ses_demo',title:'Fixture',busy:false};window.activeDirectory='/fixture';
 window.switchSession=function(id,directory){window.activeSession=id?{id,title:id,busy:false}:null;window.activeDirectory=directory;frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'directory',payload:{directory}},'*');frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'session',payload:{session:window.activeSession}},'*')};
@@ -644,7 +644,7 @@ try {
     await viewerDialog.getByRole('button', { name: 'Filtrer par type' }).click();
     await viewerDialog.getByRole('option', { name: 'Tous les types', exact: true }).click();
     await viewerFrame.waitForFunction(() => document.querySelectorAll('.viewer-item').length === 7);
-    await viewerDialog.locator(`.viewer-item[data-id="${'i'.repeat(64)}"]`).click();
+    await viewerDialog.locator(`.viewer-item[data-id="${'1'.repeat(64)}"]`).click();
     await viewerDialog.getByText('Fichier source introuvable.', { exact: true }).waitFor();
     assert.equal(await viewerDialog.locator('.viewer-preview .page-frame').count(), 0);
 
@@ -702,6 +702,204 @@ try {
     assert.deepEqual(viewerErrors, []);
   } finally { await viewer.close(); }
 
+  // Anchored annotations: real selection, marks, edit, reference, reopen, persistence, refusal to send.
+  const notes = await browser.newPage({ viewport: { width: 1180, height: 800 } });
+  const notesErrors: string[] = [];
+  try {
+    notes.on('pageerror', (error: Error) => notesErrors.push(error.message));
+    await notes.addInitScript(() => { (window as any).viewerMode = true; });
+    await notes.goto(server.url.href);
+    const notesGuest = notes.frameLocator('#guest');
+    await notesGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    let notesFrame = notes.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await notesFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 5);
+    const notesDialog = notesGuest.locator('.viewer-dialog');
+    const notesPanel = notesDialog.locator('.viewer-annotations');
+    const notesEditor = notesPanel.locator('[data-annotation-editor="true"]');
+    const notesInner = notesGuest.frameLocator('.page-frame');
+    const stored = () => notes.evaluate(() => (window as any).storage);
+    const annotationKeys = async () => Object.keys(await stored()).filter(key => key.startsWith('annotation:'));
+    const save = async (text: string) => {
+      await notesEditor.locator('textarea').fill(text);
+      await notesEditor.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+      await notesEditor.waitFor({ state: 'detached' });
+    };
+    const openViewerFromCard = async () => {
+      await notesGuest.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true }).click();
+      await notesGuest.getByRole('menuitem', { name: 'Plein écran', exact: true }).click();
+      await notesDialog.waitFor();
+      await notesInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
+    };
+
+    await openViewerFromCard();
+    await notesPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).waitFor();
+    assert.equal(await notesPanel.locator('.annotation-item').count(), 0);
+    assert.equal(await notesPanel.locator('[role=status]').count(), 1);
+
+    // A real page selection reaches the panel through the vendored bridge and becomes a text anchor.
+    await notesInner.locator('p').selectText();
+    await notesPanel.getByRole('button', { name: 'Annoter la sélection', exact: true }).waitFor();
+    await notesPanel.getByRole('button', { name: 'Annoter la sélection', exact: true }).click();
+    await notesEditor.waitFor();
+    assert((await notesEditor.locator('.annotation-anchor').innerText()).includes('Accès → Services → Stockage'));
+    assert.equal(await notesEditor.locator('textarea').evaluate(node => node === document.activeElement), true);
+    await save('Vérifier ce point.');
+    await notesPanel.getByText('Annotation ajoutée.', { exact: true }).waitFor();
+    assert.equal(await notesPanel.locator('.annotation-item').count(), 1);
+    assert.equal(await notesPanel.locator('.annotation-anchor').innerText(), 'Ancre : « Accès → Services → Stockage »');
+    assert.equal(await notesInner.locator('html').evaluate(() => (window as any).CSS?.highlights?.get('oc-chat-quote')?.size ?? 0), 1);
+
+    // One validated instance key per annotation, keyed by the artifact id, never by a pin.
+    const [annotationKey] = await annotationKeys();
+    const annotationId = annotationKey.slice('annotation:'.length);
+    assert.match(annotationKey, /^annotation:[a-f0-9-]{36}$/);
+    const first = (await stored())[annotationKey];
+    assert.equal(first.artifactId, 'a'.repeat(64));
+    assert.equal(first.kind, 'text');
+    assert.equal(first.comment, 'Vérifier ce point.');
+    assert.equal(first.anchor.text, 'Accès → Services → Stockage');
+    assert.equal(first.anchor.start, 12);
+    assert(first.anchor.prefix.endsWith('Réseau local'));
+    assert(first.anchor.suffix.startsWith('Ancienne réponse'));
+
+    // Editing keeps the anchor and records the edit.
+    await notesPanel.getByRole('button', { name: 'Modifier', exact: true }).click();
+    await save('Vérifier ce point, corrigé.');
+    await notesPanel.getByText('Annotation modifiée.', { exact: true }).waitFor();
+    assert.equal(await notesPanel.locator('.annotation-comment').innerText(), 'Vérifier ce point, corrigé.');
+    assert((await stored())[annotationKey].editedAt > 0);
+    assert.equal(await annotationKeys().then(keys => keys.length), 1);
+
+    // The reference reaches the draft as a bounded chip: ids and anchor, no content, no send.
+    await notesPanel.getByRole('button', { name: 'Insérer une référence', exact: true }).click();
+    await notesPanel.getByText('Référence ajoutée au brouillon.', { exact: true }).waitFor();
+    await notes.waitForFunction(() => (window as any).calls.includes('attach'));
+    const chip = await notes.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'attach').at(-1));
+    assert.equal(chip.target, 'ses_demo');
+    assert.equal(chip.payload.data.artifactId, 'a'.repeat(64));
+    assert.equal(chip.payload.data.annotationId, annotationId);
+    assert.equal(chip.payload.data.anchor.text, 'Accès → Services → Stockage');
+    assert(chip.payload.url.endsWith('annotation=' + annotationId));
+    assert(!chip.payload.text.includes('<h1>') && !chip.payload.text.includes('Réseau local'));
+    assert.equal(await notesDialog.count(), 1);
+    const calls = await notes.evaluate(() => (window as any).calls);
+    assert(!calls.some((call: string) => ['prompt', 'send', 'compose'].includes(call)));
+
+    // Reopening an annotation reference lands on the exact artifact and reveals the anchor.
+    await notes.keyboard.press('Escape');
+    await notesFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    await notes.evaluate(({ id, annotationId }) => {
+      const frame = document.querySelector<HTMLIFrameElement>('#guest')!;
+      frame.contentWindow!.postMessage({ channel: 'openchamber.sdk', v: 1, type: 'item', payload: { item: { providerId: 'artifact-gallery', id: annotationId, title: 'Atelier', url: 'http://127.0.0.1/', data: { artifactId: id, annotationId } } } }, '*');
+    }, { id: 'a'.repeat(64), annotationId });
+    await notesDialog.waitFor();
+    await notesPanel.locator(`.annotation-item[data-id="${annotationId}"]`).waitFor();
+    assert.equal(await notesDialog.locator('#preview-title').innerText(), 'Carte des services');
+    assert.equal(await notesPanel.locator('.annotation-item[data-focused="true"]').count(), 1);
+    await notesInner.locator('html').evaluate(() => new Promise<void>((resolve, reject) => {
+      const deadline = Date.now() + 2_000;
+      const check = () => (window as any).CSS?.highlights?.has('oc-chat-quote-flash') ? resolve() : Date.now() > deadline ? reject(Error('No reveal flash')) : setTimeout(check, 20);
+      check();
+    }));
+
+    // An old chip that names only the artifact keeps opening the detail view.
+    await notes.keyboard.press('Escape');
+    await notesFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    await notes.evaluate((id) => {
+      const frame = document.querySelector<HTMLIFrameElement>('#guest')!;
+      frame.contentWindow!.postMessage({ channel: 'openchamber.sdk', v: 1, type: 'item', payload: { item: { providerId: 'artifact-gallery', id: 'A-test', title: 'Carte des services', url: 'http://127.0.0.1/', data: { artifactId: id } } } }, '*');
+    }, 'a'.repeat(64));
+    await notesGuest.locator('.preview-dialog').getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
+    assert.equal(await notesDialog.count(), 0);
+    await notes.keyboard.press('Escape');
+    await notesFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+
+    // Annotations survive a panel reload: storage is instance-local and re-read on open.
+    await notes.locator('#guest').evaluate((node: HTMLIFrameElement) => { node.src = node.src; });
+    await notesGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    notesFrame = notes.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await notesFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 5);
+    await openViewerFromCard();
+    await notesPanel.getByText('Vérifier ce point, corrigé.', { exact: true }).waitFor();
+    assert.equal(await notesPanel.locator('.annotation-item').count(), 1);
+
+    // A lost anchor stays stored and is labelled explicitly after the page changes.
+    await notesInner.locator('p').evaluate(node => { node.textContent = 'Services seulement'; });
+    await notesPanel.getByRole('button', { name: 'Modifier', exact: true }).click();
+    await save('Vérifier ce point, corrigé.');
+    await notesPanel.getByText('Ancre introuvable dans cette version.', { exact: true }).waitFor();
+    assert.equal((await annotationKeys()).length, 1);
+
+    // Deleting takes a second, explicit click and removes only that key.
+    await notesPanel.getByRole('button', { name: 'Supprimer', exact: true }).click();
+    await notesPanel.getByRole('button', { name: 'Confirmer la suppression', exact: true }).click();
+    await notesPanel.getByText('Annotation supprimée.', { exact: true }).waitFor();
+    assert.equal((await annotationKeys()).length, 0);
+    assert.equal(await notesPanel.locator('.annotation-item').count(), 0);
+
+    // A type without text anchoring gets an explicit whole-artifact annotation, keyed to its own artifact.
+    await notesDialog.locator('.viewer-item').filter({ hasText: 'Rapport_' }).click();
+    await notesFrame.waitForFunction(() => document.querySelector('.viewer-preview pre') !== null);
+    await notesPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).click();
+    assert.equal(await notesEditor.locator('.annotation-anchor').innerText(), 'Ancrage : artefact entier (type non ancrable)');
+    await save('Document à relire.');
+    await notesPanel.getByText('Annotation ajoutée.', { exact: true }).waitFor();
+    assert.equal(await notesPanel.locator('.annotation-anchor').innerText(), 'Artefact entier');
+    const [documentKey] = await annotationKeys();
+    assert.equal((await stored())[documentKey].artifactId, 'f'.repeat(64));
+
+    // An annotation stays readable when its source is unavailable, distinct from a valid artifact.
+    await notesDialog.locator(`.viewer-item[data-id="${'1'.repeat(64)}"]`).click();
+    await notesDialog.getByText('Fichier source introuvable.', { exact: true }).waitFor();
+    await notesPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).click();
+    await save('Capture à retrouver.');
+    await notesPanel.getByText('Annotation ajoutée.', { exact: true }).waitFor();
+    assert.equal(await notesPanel.locator('.annotation-item').count(), 1);
+    assert.equal(await notesDialog.getByText('Fichier source introuvable.', { exact: true }).count(), 1);
+
+    await notesDialog.locator('.viewer-item').filter({ hasText: 'Carte des services' }).click();
+    await notesInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
+    assert.equal(await notesPanel.locator('.annotation-item').count(), 0);
+
+    // A selection the page cannot anchor falls back to the whole artifact with its own explicit label.
+    await notesInner.locator('html').evaluate(() => {
+      const range = document.createRange();
+      range.setStart(document.querySelector('p')!.firstChild!, 0);
+      range.setEnd(document.documentElement, document.documentElement.childNodes.length);
+      const selection = getSelection()!;
+      selection.removeAllRanges(); selection.addRange(range);
+    });
+    await notesPanel.getByRole('button', { name: 'Annoter la sélection (artefact entier)', exact: true }).waitFor();
+    await notesPanel.getByRole('button', { name: 'Annoter la sélection (artefact entier)', exact: true }).click();
+    assert.equal(await notesEditor.locator('.annotation-anchor').innerText(), 'Ancrage : artefact entier (sélection non ancrable)');
+    await save('Sélection hors texte.');
+    await notesPanel.getByText('Annotation ajoutée.', { exact: true }).waitFor();
+    assert.equal(await notesPanel.locator('.annotation-anchor').innerText(), 'Artefact entier');
+    assert.equal(await notesPanel.locator('.annotation-unresolved').count(), 0);
+
+    // Creation is keyboard reachable, and the editor is marked for the refresh suspension in ticket 10.
+    await notesInner.locator('html').evaluate(() => getSelection()!.removeAllRanges());
+    await notesPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).waitFor();
+    await notesPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).focus();
+    await notes.keyboard.press('Enter');
+    await notesEditor.waitFor();
+    assert.equal(await notesEditor.locator('textarea').evaluate(node => node === document.activeElement), true);
+    await notesEditor.getByRole('button', { name: 'Annuler', exact: true }).click();
+    assert.equal(await notesPanel.locator('[data-annotation-editor="true"]').count(), 0);
+
+    // French and English labels stay complete.
+    await notes.evaluate(() => { (window as any).locale = 'en-US'; (window as any).ready(); });
+    await notesPanel.getByRole('button', { name: 'Annotate the whole artifact', exact: true }).waitFor();
+    assert.equal(await notesPanel.getByRole('heading', { name: 'Annotations', exact: true }).count(), 1);
+    assert.equal(await notesPanel.getByRole('button', { name: 'Delete', exact: true }).count(), 1);
+    await notes.evaluate(() => { (window as any).locale = 'fr'; (window as any).ready(); });
+    await notesPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).waitFor();
+
+    const finalCalls = await notes.evaluate(() => (window as any).calls);
+    assert(!finalCalls.some((call: string) => ['prompt', 'send', 'compose'].includes(call)));
+    assert.deepEqual(notesErrors, []);
+  } finally { await notes.close(); }
+
   // A failed preference write is retried once and reported instead of silently lost.
   const faultPage = await browser.newPage();
   const faultErrors: string[] = [];
@@ -719,7 +917,7 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions and narrow viewer layout.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, anchored annotation create/edit/delete, painted marks, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);

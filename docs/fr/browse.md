@@ -39,6 +39,21 @@ visualiseur et l’option de dernière version persistent sur cette instance
 OpenChamber. Une source supprimée ou déplacée s’affiche comme indisponible ; le
 visualiseur ne substitue jamais un aperçu antérieur.
 
+## Annoter un artefact
+
+Dans le visualiseur, sélectionne du texte dans l’aperçu d’une page HTML puis
+choisis **Annoter la sélection** pour ancrer un commentaire local à ce passage
+précis. Les autres types d’artefact, et les sélections que la page ne sait pas
+mesurer, reçoivent un ancrage **artefact entier** explicite plutôt qu’un ancrage
+approximatif. Les commentaires se modifient et se suppriment depuis la liste.
+
+Les annotations restent sur cette instance OpenChamber, sont rattachées à
+l’artefact et restent lisibles quand sa source disparaît. **Insérer une
+référence** ajoute une puce de provenance au brouillon courant ; rien n’est
+envoyé. Ouvrir cette puce rouvre le visualiseur sur l’ancre. Si une version
+ultérieure ne contient plus le texte cité, le commentaire reste stocké et porte
+la mention d’ancre introuvable dans cette version.
+
 ## Changer de conversation
 
 La portée reste sélectionnée. Recherche, type, page et aperçu détaillé se
