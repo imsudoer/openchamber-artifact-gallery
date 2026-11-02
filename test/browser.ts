@@ -557,6 +557,7 @@ try {
     assert.equal(await dialog.getByRole('button', { name: 'Copier le contenu', exact: true }).isVisible(), true);
     assert.equal(await dialog.getByRole('button', { name: 'Télécharger', exact: true }).isVisible(), true);
     assert.equal(await dialog.getByRole('button', { name: 'Plein écran', exact: true }).isVisible(), true);
+    assert.equal(await dialog.getByRole('button', { name: 'Bibliothèque', exact: true }).isVisible(), true);
     const detailTrigger = dialog.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true });
     await detailTrigger.click();
     assert.equal(await dialog.getByRole('menuitem').count(), 1);
@@ -645,7 +646,7 @@ try {
     await open.click();
     await dialog.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
     assert.equal(await dialog.locator('.detail-actions').evaluate(node => node.scrollWidth <= node.clientWidth), true);
-    for (const name of ['Copier le contenu', 'Télécharger', 'Plein écran']) {
+    for (const name of ['Copier le contenu', 'Télécharger', 'Plein écran', 'Bibliothèque']) {
       const control = dialog.getByRole('button', { name, exact: true });
       await control.scrollIntoViewIfNeeded();
       assert.equal(await control.evaluate(hit), true);
@@ -696,6 +697,9 @@ try {
     const openCardViewer = async () => {
       await viewerGuest.locator('.artifact').filter({ has: viewerGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
       await viewerDialog.waitFor();
+      // Full screen is the focused reader; the resource manager is the explicit Library mode.
+      await viewerDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+      await viewerDialog.locator('.viewer-list').waitFor();
     };
     const scopeButton = (name: string) => viewerDialog.getByRole('group', { name: 'Portée du visualiseur' }).getByRole('button', { name, exact: true });
     const contrast = (a: string, b: string) => {
@@ -883,6 +887,125 @@ try {
     assert.deepEqual(viewerErrors, []);
   } finally { await viewer.close(); }
 
+  // Focused reader: artifact only, slider navigation, annotation drawer, explicit Library switch.
+  const focus = await browser.newPage({ viewport: { width: 1180, height: 800 } });
+  const focusErrors: string[] = [];
+  try {
+    focus.on('pageerror', (error: Error) => focusErrors.push(error.message));
+    await focus.addInitScript(() => { (window as any).viewerMode = true; });
+    await focus.goto(server.url.href);
+    const focusGuest = focus.frameLocator('#guest');
+    await focusGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    const focusFrame = focus.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await focusFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 5);
+    const focusDialog = focusGuest.locator('.viewer-dialog');
+    const focusInner = focusGuest.frameLocator('.viewer-preview .page-frame');
+    const focusCounter = () => focusDialog.locator('.focus-counter').innerText();
+    const focusTitle = () => focusDialog.locator('#preview-title').innerText();
+    const openFocus = async () => {
+      await focusGuest.locator('.artifact').filter({ has: focusGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
+      await focusDialog.waitFor();
+      await focusInner.locator('#version').waitFor();
+    };
+    await openFocus();
+
+    // Only the artifact render: no manager chrome, one frame, no preloaded siblings.
+    assert.equal(await focusDialog.locator('.focus-bar').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-toolbar').isVisible(), false);
+    assert.equal(await focusDialog.locator('.viewer-list').isVisible(), false);
+    assert.equal(await focusDialog.locator('.viewer-pager').isVisible(), false);
+    assert.equal(await focusDialog.locator('.viewer-provenance').isVisible(), false);
+    assert.equal(await focusDialog.locator('iframe').count(), 1);
+    assert.equal(await focusDialog.locator('.thumbnail-frame, .mini-frame').count(), 0);
+    assert.equal(await focusTitle(), 'Carte des services');
+    assert.equal(await focusCounter(), '4 / 4');
+    assert.equal(await focusDialog.getByRole('button', { name: 'Fermer', exact: true }).isVisible(), true);
+    assert.equal(await focusDialog.getByRole('button', { name: 'Ajouter au message', exact: true }).isVisible(), true);
+    assert.equal(await focusDialog.getByRole('button', { name: 'Copier le contenu', exact: true }).isVisible(), true);
+    assert.equal(await focusDialog.getByRole('button', { name: 'Télécharger', exact: true }).isVisible(), true);
+
+    // Previous/next, counter, range and keyboard Left/Right navigate the already loaded page.
+    await focusDialog.getByRole('button', { name: 'Artefact précédent', exact: true }).click();
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent?.startsWith('Rapport_'));
+    assert.equal(await focusCounter(), '3 / 4');
+    await focusDialog.getByRole('button', { name: 'Artefact suivant', exact: true }).click();
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+    assert.equal(await focusCounter(), '4 / 4');
+    await focusDialog.getByRole('button', { name: 'Fermer', exact: true }).focus();
+    await focus.keyboard.press('ArrowLeft');
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent?.startsWith('Rapport_'));
+    await focus.keyboard.press('ArrowRight');
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+    const slider = focusDialog.getByRole('slider', { name: 'Naviguer entre les artefacts' });
+    const setSlider = (value: string) => slider.evaluate((node, next) => { (node as HTMLInputElement).value = next; node.dispatchEvent(new Event('input', { bubbles: true })); }, value);
+    await setSlider('3');
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent?.startsWith('Rapport_'));
+    assert.equal(await focusCounter(), '3 / 4');
+    await setSlider('4');
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+
+    // Annotations stay reachable as a compact drawer without leaving the focused reader.
+    const annotationsToggle = focusDialog.getByRole('button', { name: 'Annotations', exact: true });
+    await annotationsToggle.click();
+    assert.equal(await focusDialog.locator('.viewer-annotations').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-annotations').getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).isVisible(), true);
+    assert.equal(await annotationsToggle.getAttribute('aria-pressed'), 'true');
+    await annotationsToggle.click();
+    assert.equal(await focusDialog.locator('.viewer-annotations').isVisible(), false);
+
+    // Library is an explicit mode switch on the same artifact; Reader returns without reloading.
+    await focusDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+    assert.equal(await focusDialog.locator('.viewer-list').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-toolbar').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-pager').isVisible(), true);
+    assert.equal(await focusDialog.locator('.focus-bar').isVisible(), false);
+    assert.equal(await focusDialog.locator('.viewer-annotations').isVisible(), true);
+    await focusDialog.getByRole('button', { name: 'Lecture', exact: true }).click();
+    assert.equal(await focusDialog.locator('.focus-bar').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-list').isVisible(), false);
+    assert.equal(await focusTitle(), 'Carte des services');
+
+    // 360px and both themes keep the reader chrome and preview inside the viewport.
+    await focus.setViewportSize({ width: 360, height: 800 });
+    assert.equal(await focusFrame.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    assert.equal(await focusDialog.locator('.focus-bar').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    const focusBox = await focusDialog.boundingBox();
+    assert(focusBox && focusBox.width <= 360 && focusBox.height <= 800);
+    assert.equal(await focusInner.locator('html').evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    assert.equal(await focusDialog.getByRole('button', { name: 'Fermer', exact: true }).isVisible(), true);
+    await annotationsToggle.click();
+    assert.equal(await focusDialog.locator('.viewer-annotations').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-annotations').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    await annotationsToggle.click();
+    await focus.evaluate(() => (window as any).ready(true));
+    await focusFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(250, 250, 250)');
+    assert.equal(await focusDialog.locator('.focus-bar').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    assert.equal(await focusInner.locator('html').evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    await focus.evaluate(() => (window as any).ready(false));
+    await focusFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(23, 23, 23)');
+    await focus.setViewportSize({ width: 1180, height: 800 });
+
+    // Detail offers both modes explicitly: Full screen is the reader, Library is the manager.
+    await focus.keyboard.press('Escape');
+    await focusFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    await focusGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).click();
+    const focusDetail = focusGuest.locator('.preview-dialog');
+    await focusDetail.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
+    assert.equal(await focusDetail.getByRole('button', { name: 'Plein écran', exact: true }).isVisible(), true);
+    assert.equal(await focusDetail.getByRole('button', { name: 'Bibliothèque', exact: true }).isVisible(), true);
+    await focusDetail.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+    await focusDialog.waitFor();
+    assert.equal(await focusDialog.locator('.viewer-list').isVisible(), true);
+    await focus.keyboard.press('Escape');
+    await focusDetail.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
+    await focus.keyboard.press('Escape');
+    await focusFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+
+    const focusCalls = await focus.evaluate(() => (window as any).calls);
+    for (const forbidden of ['prompt', 'send', 'compose', 'attach']) assert.equal(focusCalls.includes(forbidden), false);
+    assert.deepEqual(focusErrors, []);
+  } finally { await focus.close(); }
+
   // Anchored annotations: real selection, marks, edit, reference, reopen, persistence, refusal to send.
   const notes = await browser.newPage({ viewport: { width: 1180, height: 800 } });
   const notesErrors: string[] = [];
@@ -908,6 +1031,8 @@ try {
     const openViewerFromCard = async () => {
       await notesGuest.locator('.artifact').filter({ has: notesGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
       await notesDialog.waitFor();
+      // The annotation suite exercises the full manager; the focused drawer has its own coverage.
+      await notesDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
       await notesInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
     };
 
@@ -1175,8 +1300,14 @@ try {
     assert(await pins.evaluate(() => Boolean((window as any).storage['annotation:keep'])));
 
     // Pin from the viewer, then refresh the pinned source on demand.
-    await pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
     const pinDialog = pinGuest.locator('.viewer-dialog');
+    const openPinLibrary = async (trigger: any) => {
+      await trigger.click();
+      await pinDialog.waitFor();
+      await pinDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+      await pinFrame.waitForFunction(() => !document.querySelector('.viewer-list')!.hasAttribute('hidden'));
+    };
+    await openPinLibrary(pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }));
     await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
     const inner = pinGuest.frameLocator('.viewer-preview .page-frame');
     await inner.locator('#version').waitFor();
@@ -1276,7 +1407,7 @@ try {
     await pinGuest.getByRole('checkbox', { name: 'Rafraîchissement périodique des épingles' }).uncheck();
     await pins.waitForFunction(() => (window as any).storage['pin-refresh']?.periodic === false);
     await pinGuest.getByRole('button', { name: 'Fermer', exact: true }).click();
-    await pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
+    await openPinLibrary(pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }));
     await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
     const reopened = pinGuest.frameLocator('.viewer-preview .page-frame');
     await reopened.locator('#version').filter({ hasText: 'v5' }).waitFor();
@@ -1326,7 +1457,7 @@ try {
     await pinFrame.waitForFunction(() => document.querySelectorAll('.pinned-item').length === 2);
     const pathPin = (await storedPins()).find(pin => pin.resourceKey?.kind === 'path');
     assert.deepEqual(pathPin.resourceKey, { kind: 'path', value: '/fixture2/budget.csv', scope: 'all' });
-    await olderBudget.getByRole('button', { name: 'Plein écran', exact: true }).click();
+    await openPinLibrary(olderBudget.getByRole('button', { name: 'Plein écran', exact: true }));
     await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Budget.csv');
     await pinDialog.getByRole('group', { name: 'Portée du visualiseur' }).getByRole('button', { name: 'Tout', exact: true }).click();
     await pinDialog.getByRole('button', { name: 'Plus récent', exact: true }).click();
@@ -1523,6 +1654,7 @@ try {
 
     await bothGuest.locator('.artifact').filter({ has: bothGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
     await bothDialog.waitFor();
+    await bothDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
     await bothInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
     await bothPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).waitFor();
 
@@ -1608,7 +1740,7 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, panel-only pinned mini preview with chip selection, refresh, maximize, unpin, reload persistence, five-thumbnail frame budget and 360px fit, gallery preview body padding at desktop and narrow without overflow, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, focused reader with single-frame preview, slider/keyboard navigation, annotation drawer and explicit Library switch, library latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, panel-only pinned mini preview with chip selection, refresh, maximize, unpin, reload persistence, five-thumbnail frame budget and 360px fit, gallery preview body padding at desktop and narrow without overflow, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);

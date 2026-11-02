@@ -90,6 +90,24 @@ rafraîchissement périodique propre. Désépingler l’artefact affiché le mas
 rechargement sélectionne la première épingle dont la source se résout encore. La
 surface page garde la bande sans cet aperçu.
 
+### Lecteur focalisé et Bibliothèque
+
+**Plein écran** ouvre le lecteur focalisé : le rendu seul, avec l’espacement
+intérieur de la galerie, un contrôle de fermeture, les actions directes
+ajouter/copier/télécharger/épingler, et précédent/suivant plus un curseur de
+position `n / total` pour la page déjà chargée. Les flèches déplacent aussi entre
+les artefacts quand le lecteur a le focus. Le lecteur focalisé masque la liste des
+ressources, la barre dernière version/type/portée, la pagination et la provenance,
+garde un seul cadre d’aperçu et ne précharge jamais un autre artefact. Son bouton
+**Annotations** ouvre l’interface existante en tiroir compact.
+
+**Bibliothèque** est le gestionnaire de ressources : option dernière version,
+filtres de type et de portée, liste, pagination, épingles et annotations. Il
+s’ouvre depuis la vue détaillée et depuis le lecteur focalisé ; **Lecture** revient
+au mode focalisé sur le même artefact. Changer de mode ne recharge pas l’aperçu.
+Le lecteur focalisé ne parcourt que les lignes déjà chargées dans `viewerRows` ; il
+ne demande pas les pages suivantes. La Bibliothèque garde la pagination complète.
+
 ## Usages courants
 
 - [Retrouver un artefact](browse.md) : portées, filtres et actualisation.

@@ -18,6 +18,23 @@ Saved answers in old interactive pages remain readable. Expired requests cannot
 be submitted again. Previews read the source at opening time, so removed or moved
 files may no longer be available.
 
+## Focused reader and Library
+
+**Full screen** opens the focused reader: the artifact alone, with its body
+padding, a close control, the direct add/copy/download/pin actions, and
+previous/next plus an `n / total` slider for the loaded page. Arrow keys also move
+between artifacts. **Annotations** opens the existing annotations UI as a compact
+drawer. The focused reader shows one preview frame and never preloads another
+artifact.
+
+**Library** opens the resource manager on the same artifact: latest filters,
+resource list, pagination, pins and annotations. It is reachable from the detail
+view and from the focused reader; **Reader** returns to the focused mode. The
+focused reader navigates only the loaded page; the Library keeps the full
+pagination.
+
+![Focused reader showing the artifact alone](assets/host-reader.png)
+
 ## Copy or download
 
 Use **Copy** directly on a card, or in the detail and viewer views. Rendered

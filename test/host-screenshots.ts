@@ -156,6 +156,12 @@ try {
   await panel.getByRole('button', { name: 'Open Quarterly overview', exact: true }).click();
   await panel.frameLocator('.page-frame').getByRole('heading', { name: 'A quieter quarter' }).waitFor();
   await capture(page, 'preview');
+  await panel.locator('.detail-actions').getByRole('button', { name: 'Full screen', exact: true }).click();
+  await panel.locator('.viewer-dialog.focus-mode').waitFor();
+  await panel.frameLocator('.viewer-preview .page-frame').getByRole('heading', { name: 'A quieter quarter' }).waitFor();
+  await capture(page, 'reader');
+  await page.keyboard.press('Escape');
+  await panel.getByRole('heading', { name: 'Quarterly overview', exact: true }).waitFor();
   await panel.getByRole('button', { name: 'Close', exact: true }).click();
   await panel.getByRole('button', { name: 'Gallery settings', exact: true }).click();
   await capture(page, 'settings');

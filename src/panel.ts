@@ -17,6 +17,7 @@ type Item = ReturnType<Library['list']>[number];
 type Index = ReturnType<Library['index']>;
 type Preferences = { previews: 'visible' | 'manual'; density: 'comfortable' | 'compact'; pageSize: 12 | 24; automatic: boolean; projectIcons: boolean; language: Language };
 type ViewerState = { latest: boolean; scope: 'session' | 'space' | 'all'; type: string };
+type ViewerMode = 'focus' | 'library';
 const host = connectHost(), app = document.getElementById('app')!;
 // Embedded fonts also work behind the host's per-document guest asset token.
 const fonts = document.createElement('style'); fonts.textContent = fontCss; document.head.append(fonts);
@@ -40,7 +41,9 @@ let detail: Item | null = null;
 let viewerState: ViewerState = { latest: true, scope: 'session', type: 'all' };
 let viewerRows: Item[] = [], viewerSelected: Item | null = null, viewerReturn: Item | null = null;
 let viewerPage = 1, viewerPages = 1, viewerTotal = 0, viewerEpoch = 0, viewerSave = Promise.resolve();
+let viewerMode: ViewerMode = 'focus';
 let viewerTitle: HTMLElement, viewerProvenance: HTMLElement, viewerList: HTMLElement, viewerPreview: HTMLElement, viewerActions: HTMLElement, viewerStatus: HTMLElement, viewerActionStatus: HTMLElement, viewerActionError: HTMLElement, viewerPager: HTMLElement;
+let viewerToolbar: HTMLElement, focusBar: HTMLElement, focusPrev: HTMLButtonElement, focusNext: HTMLButtonElement, focusCounter: HTMLElement, focusRange: HTMLInputElement, focusAnnotationsButton: HTMLButtonElement, focusLibraryButton: HTMLButtonElement, readerButton: HTMLButtonElement;
 let viewerRefreshButton: HTMLButtonElement, viewerRefreshStatus: HTMLElement, viewerLastRefresh = 0, viewerRefreshing = false, viewerRefreshTimer: ReturnType<typeof setTimeout>;
 let pins: Pin[] = [], pinRows = new Map<string, Item | 'missing'>(), pinRowsLoaded = false, pinRefresh = { periodic: true };
 let miniPin: string | null = null, miniLoadedPin: string | null = null, miniVersion = 0, miniRefreshing = false, miniSuppressed = false, miniLastRefresh = 0;
@@ -187,7 +190,7 @@ function renderPinned() {
       const row = pinRows.get(pin.artifactId), title = row && row !== 'missing' ? row.title : t(pinRowsLoaded ? 'Source indisponible' : 'Chargement…');
       const item = el('div', 'pinned-item'), open = button('', () => {
         if (!row || row === 'missing') return;
-        if (miniEnabled()) selectMini(pin); else void openViewer(row, open, 'card');
+        if (miniEnabled()) selectMini(pin); else void openViewer(row, open, 'card', false, 'library');
       }, 'pinned-open');
       open.dataset.focus = 'pin:' + pin.pinId;
       if (miniEnabled()) open.setAttribute('aria-pressed', String(miniPin === pin.pinId));
@@ -297,7 +300,10 @@ function artifactActions(root: HTMLElement, item: Item, surface: 'card' | 'detai
   };
   direct('copy', copyLabel(item), () => void copyArtifact(item, status, errors));
   direct('download', t('Télécharger'), () => void downloadArtifact(item, status, errors));
-  if (surface === 'detail') { const maximize = direct('maximize', t('Plein écran'), () => void openViewer(item, maximize, 'detail')); }
+  if (surface === 'detail') {
+    const maximize = direct('maximize', t('Plein écran'), () => void openViewer(item, maximize, 'detail'));
+    const library = direct('folder', t('Bibliothèque'), () => void openViewer(item, library, 'detail', false, 'library'));
+  }
   if (surface === 'card') return;
   const label = t('Plus d’actions pour {title}', { title: item.title });
   let trigger: HTMLButtonElement | null = null;
@@ -325,8 +331,21 @@ dialog.addEventListener('close', () => {
   if (document.activeElement !== document.body) return;
   (target?.isConnected ? target : itemId ? content.querySelector<HTMLElement>(`[data-focus="card:${itemId}"]`) : null)?.focus({ preventScroll: true });
 });
-dialog.addEventListener('cancel', event => { if (dialog.classList.contains('viewer-dialog')) { event.preventDefault(); void closeViewer(); } });
+dialog.addEventListener('cancel', event => {
+  if (!dialog.classList.contains('viewer-dialog')) return;
+  event.preventDefault();
+  // Escape closes the annotation drawer before leaving the focused reader.
+  if (viewerMode === 'focus' && dialog.classList.contains('focus-annotations')) { toggleFocusAnnotations(); return; }
+  void closeViewer();
+});
 dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) { if (dialog.classList.contains('viewer-dialog')) void closeViewer(); else closeDialog(); } } });
+dialog.addEventListener('keydown', event => {
+  if (viewerMode !== 'focus' || event.defaultPrevented) return;
+  const target = event.target;
+  if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if (event.key === 'ArrowLeft') { event.preventDefault(); navigateFocus(-1); }
+  else if (event.key === 'ArrowRight') { event.preventDefault(); navigateFocus(1); }
+});
 
 function filters() {
   return new URLSearchParams({ scope, project, type, q: query, page: String(page), size: String(settings.pageSize), ...(context.session ? { session: context.session.id } : {}), ...(context.directory ? { directory: context.directory } : {}) });
@@ -434,7 +453,7 @@ function renderStatus() {
 function updateLanguage() {
   if (!setLocale(context.locale, settings.language) || !mounted) return;
   rerender(true);
-  if (dialog.open) { if (dialog.classList.contains('settings-dialog')) openSettings(); else if (dialog.classList.contains('viewer-dialog') && viewerSelected && !annotationEditor) void openViewer(viewerSelected, null, 'viewer'); else if (detail) void openDetail(detail); }
+  if (dialog.open) { if (dialog.classList.contains('settings-dialog')) openSettings(); else if (dialog.classList.contains('viewer-dialog') && viewerSelected && !annotationEditor) void openViewer(viewerSelected, null, 'viewer', false, viewerMode); else if (detail) void openDetail(detail); }
 }
 async function refresh(force = false) {
   if (refreshing || !mounted || !cacheReady) return;
@@ -929,6 +948,49 @@ function updateViewerChrome(item: Item) {
   delete viewerRefreshStatus.dataset.tone;
   viewerRefreshStatus.textContent = isPinned && viewerLastRefresh ? t('Dernier rafraîchissement · {time}', { time: refreshTime() }) : '';
   viewerStatus.textContent = t('{count} ressources', { count: viewerTotal });
+  renderFocusBar();
+}
+/** Focused reader and library share one viewer DOM; only the chrome and navigation differ. */
+function applyViewerMode() {
+  const focus = viewerMode === 'focus';
+  dialog.classList.toggle('focus-mode', focus);
+  dialog.classList.toggle('library-mode', !focus);
+  focusBar.hidden = !focus;
+  viewerToolbar.hidden = focus;
+  viewerList.hidden = focus;
+  viewerPager.hidden = focus;
+  viewerProvenance.hidden = focus;
+  readerButton.hidden = focus;
+  if (!focus) dialog.classList.remove('focus-annotations');
+  focusAnnotationsButton.setAttribute('aria-pressed', String(dialog.classList.contains('focus-annotations')));
+  renderFocusBar();
+}
+function switchViewerMode(mode: ViewerMode) {
+  if (viewerMode === mode) return;
+  viewerMode = mode;
+  applyViewerMode();
+}
+function renderFocusBar() {
+  if (!focusBar) return;
+  const index = viewerSelected ? viewerRows.findIndex(row => row.id === viewerSelected!.id) : -1;
+  const total = viewerRows.length, current = index >= 0 ? index + 1 : 0;
+  focusCounter.textContent = t('{current} / {total}', { current, total });
+  focusPrev.disabled = index <= 0;
+  focusNext.disabled = index < 0 || index >= total - 1;
+  focusRange.max = String(Math.max(1, total));
+  focusRange.value = String(Math.max(1, current));
+  focusRange.disabled = total <= 1;
+  focusRange.setAttribute('aria-valuetext', t('{current} / {total}', { current, total }));
+}
+function navigateFocus(delta: number) {
+  const index = viewerRows.findIndex(row => row.id === viewerSelected?.id);
+  const next = viewerRows[index + delta];
+  if (next) void selectViewer(next);
+}
+function toggleFocusAnnotations() {
+  if (viewerMode !== 'focus') return;
+  const open = dialog.classList.toggle('focus-annotations');
+  focusAnnotationsButton.setAttribute('aria-pressed', String(open));
 }
 const refreshTime = () => new Date(viewerLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 async function selectViewer(item: Item) {
@@ -967,25 +1029,47 @@ async function loadViewer(preferred?: Item, exact = false) {
     renderViewerList();
     const nextSelection = selected ?? viewerRows[0];
     if (nextSelection) await selectViewer(nextSelection);
-    else { viewerSelected = null; viewerPreview.replaceChildren(el('p', 'source-note', t('Aucune ressource pour ces filtres.'))); viewerStatus.textContent = t('{count} ressources', { count: 0 }); }
+    else { viewerSelected = null; viewerPreview.replaceChildren(el('p', 'source-note', t('Aucune ressource pour ces filtres.'))); viewerStatus.textContent = t('{count} ressources', { count: 0 }); renderFocusBar(); }
   } catch (error) {
     if (epoch !== viewerEpoch) return;
     viewerRows = []; viewerTotal = 0; renderViewerList();
     viewerPreview.replaceChildren(viewerUnavailable(t(error instanceof Error ? error.message : 'Source indisponible.')));
-    viewerStatus.textContent = '';
+    viewerStatus.textContent = ''; renderFocusBar();
   }
 }
-async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'card' | 'detail' | 'viewer', exact = false) {
+async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'card' | 'detail' | 'viewer', exact = false, mode: ViewerMode = 'focus') {
   if (surface !== 'viewer') viewerReturn = surface === 'detail' ? item : null;
   const wasOpen = dialog.open;
+  viewerMode = mode;
   resetAnnotations();
   modalVersion++; activePreview = null; dialog.replaceChildren(); dialog.className = 'preview-dialog viewer-dialog';
   const head = el('header', 'viewer-header'), heading = el('div', 'viewer-heading');
   viewerTitle = el('h2', '', item.title); viewerTitle.id = 'preview-title';
   viewerProvenance = el('p', 'viewer-provenance');
   heading.append(viewerTitle, viewerProvenance);
-  head.append(heading, iconButton('close', t('Fermer'), () => void closeViewer(), 'icon-button dialog-close'));
-  const toolbar = el('div', 'viewer-toolbar');
+  readerButton = button('', () => switchViewerMode('focus'), 'plain-button viewer-reader');
+  readerButton.append(icon('display'), el('span', '', t('Lecture')));
+  readerButton.title = t('Lecture');
+  head.append(heading, readerButton, iconButton('close', t('Fermer'), () => void closeViewer(), 'icon-button dialog-close'));
+
+  focusBar = el('div', 'focus-bar');
+  focusPrev = button('‹', () => navigateFocus(-1), 'plain-button focus-nav');
+  focusPrev.setAttribute('aria-label', t('Artefact précédent')); focusPrev.title = t('Artefact précédent');
+  focusNext = button('›', () => navigateFocus(1), 'plain-button focus-nav');
+  focusNext.setAttribute('aria-label', t('Artefact suivant')); focusNext.title = t('Artefact suivant');
+  focusCounter = el('span', 'focus-counter');
+  focusRange = document.createElement('input'); focusRange.type = 'range'; focusRange.className = 'focus-range';
+  focusRange.min = '1'; focusRange.max = '1'; focusRange.value = '1'; focusRange.step = '1';
+  focusRange.setAttribute('aria-label', t('Naviguer entre les artefacts'));
+  focusRange.oninput = () => { const row = viewerRows[Number(focusRange.value) - 1]; if (row && row.id !== viewerSelected?.id) void selectViewer(row); };
+  focusAnnotationsButton = button(t('Annotations'), toggleFocusAnnotations, 'plain-button focus-annotations');
+  focusAnnotationsButton.setAttribute('aria-pressed', 'false');
+  focusLibraryButton = button('', () => switchViewerMode('library'), 'plain-button focus-library');
+  focusLibraryButton.append(icon('folder'), el('span', '', t('Bibliothèque')));
+  focusLibraryButton.title = t('Bibliothèque');
+  focusBar.append(focusPrev, focusCounter, focusNext, focusRange, focusAnnotationsButton, focusLibraryButton);
+
+  viewerToolbar = el('div', 'viewer-toolbar');
   const latestWrap = el('div', 'viewer-latest-wrap');
   const latestHelp = el('span', 'visually-hidden', t('Le plus récent par fichier ou titre de page, dans la portée choisie : les fichiers sont regroupés par même chemin, les pages immuables par titre exact.'));
   latestHelp.id = 'viewer-latest-help';
@@ -1010,7 +1094,7 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   viewerRefreshButton = button(t('Rafraîchir la source'), () => void refreshViewer(false), 'plain-button viewer-refresh');
   viewerRefreshButton.hidden = true;
   viewerRefreshStatus = el('p', 'viewer-refresh-status'); viewerRefreshStatus.setAttribute('role', 'status'); viewerRefreshStatus.setAttribute('aria-atomic', 'true');
-  toolbar.append(latestWrap, typeSlot, scopeGroup, viewerRefreshButton, viewerStatus, viewerRefreshStatus);
+  viewerToolbar.append(latestWrap, typeSlot, scopeGroup, viewerRefreshButton, viewerStatus, viewerRefreshStatus);
   viewerList = el('nav', 'viewer-list'); viewerList.setAttribute('aria-label', t('Ressources'));
   viewerPreview = el('div', 'expanded-preview viewer-preview');
   viewerActions = el('div', 'viewer-actions');
@@ -1028,7 +1112,7 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   viewerPager = el('div', 'viewer-pager');
   const stage = el('div', 'viewer-stage'); stage.append(viewerPreview, viewerActions, viewerActionStatus, viewerActionError, viewerAnnotations);
   const body = el('div', 'viewer-body'); body.append(viewerList, stage);
-  dialog.append(head, toolbar, body, viewerPager); showDialog();
+  dialog.append(head, focusBar, viewerToolbar, body, viewerPager); applyViewerMode(); showDialog();
   if (!wasOpen) returnFocus = trigger ?? returnFocus;
   await loadViewer(item, exact);
 }
@@ -1115,7 +1199,7 @@ async function openPendingItem() {
     if (epoch !== viewEpoch) return;
     // Old chips (artifactId only) keep opening the detail view; annotation chips reopen the viewer on the anchor.
     if (!annotationId) { await openDetail(item); return; }
-    await openViewer(item, null, 'viewer', true);
+    await openViewer(item, null, 'viewer', true, 'library');
     await focusAnnotation(annotationId);
   } catch (error) { report(error); }
 }
