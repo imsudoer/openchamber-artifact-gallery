@@ -85,6 +85,13 @@ rafraîchissement périodique propre, et tant qu’il est affiché, cinq vignett
 plus restent actives. La page complète garde la bande des épinglés sans cet
 aperçu.
 
+La même épingle la plus récente alimente aussi la section **Artifact Gallery**
+dans Work Status. Elle affiche un seul aperçu vivant et compact, avec
+**Ouvrir** pour rejoindre la galerie complète ou le lecteur. La section ne lit
+que les épingles et la source épinglée : elle ne scanne pas les sessions, ne
+restaure pas le cache de l’index et ne lance pas les minuteurs de la galerie.
+Sans épingle, elle affiche un court état vide et la même action **Ouvrir**.
+
 Une ressource épinglée relit sa source à l’ouverture et quand tu choisis
 **Rafraîchir la source** dans la Bibliothèque ; tant que le visualiseur est visible,
 elle se rafraîchit aussi toutes les 60 secondes. Le rafraîchissement périodique est

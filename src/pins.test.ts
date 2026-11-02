@@ -69,6 +69,13 @@ test('storage keeps one key per pin, refuses past the cap and never touches othe
   expect((await readPins(storage)).length).toBe(PIN_MAX - 1);
 });
 
+test('the status preview reads the most recent valid pin from shared instance storage', async () => {
+  const older = pin({ pinId: '55555555-5555-4555-8555-555555555555', createdAt: 1 });
+  const newer = pin({ pinId: '66666666-6666-4666-8666-666666666666', createdAt: 2 });
+  const storage = fakeStorage({ [pinKey(older.pinId)]: older, [pinKey(newer.pinId)]: newer, [pinKey('77777777-7777-4777-8777-777777777777')]: { pinId: 'broken' } });
+  expect((await readPins(storage))[0]).toEqual(newer);
+});
+
 test('corrupt stored pins are skipped instead of breaking the whole list', async () => {
   const good = pin();
   const storage = fakeStorage({ [pinKey(good.pinId)]: good, [pinKey('44444444-4444-4444-8444-444444444444')]: { pinId: 'nope' } });

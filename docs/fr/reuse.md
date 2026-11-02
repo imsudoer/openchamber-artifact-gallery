@@ -20,8 +20,8 @@ suppression ou un déplacement peut rendre l’aperçu indisponible.
 
 ## Lecteur focalisé et Bibliothèque
 
-**Plein écran** ouvre le lecteur focalisé : l’artefact seul, avec son espacement
-intérieur, un contrôle de fermeture, les actions directes
+**Plein écran** ouvre le lecteur focalisé : l’artefact seul, avec sa marge
+d’aperçu adaptative, un contrôle de fermeture, les actions directes
 ajouter/copier/télécharger/épingler, et précédent/suivant plus un curseur
 `n / total` pour la page chargée. Les flèches déplacent aussi entre les artefacts.
 **Annotations** ouvre l’interface existante en tiroir compact. Le lecteur focalisé

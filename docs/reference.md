@@ -43,7 +43,7 @@ and saved in the existing native preferences; icons never enter storage or the i
 ### Focused reader, Library and latest versions
 
 **Full screen** opens the focused reader: the artifact render alone, with the
-gallery body padding, a close control, the direct add/copy/download/pin actions,
+adaptive preview inset, a close control, the direct add/copy/download/pin actions,
 and previous/next plus an `n / total` position slider for the already loaded page.
 Arrow keys also move between artifacts while the reader chrome has focus. The
 focused reader hides the resource list, latest/type/scope toolbar, pagination and
@@ -108,6 +108,21 @@ panel reopen and when the panel becomes visible again, and it has no timer or
 periodic refresh of its own. Unpinning the shown artifact hides it; a reload
 selects the first pin whose source still resolves. The page surface keeps the
 strip without this preview.
+
+### Work Status section
+
+`contributes.statusSection` reuses `panel/index.html` with the title
+**Artifact Gallery**, an initial height of 260 px and `defaultExpanded: true`.
+On `ctx.surface === 'status'` the page takes a dedicated path: it reads the
+existing pins from instance storage, selects the most recent valid one, resolves
+it through `GET /item` and renders one preview through the existing `display`
+path and sandbox. It does not mount the gallery, restore the index cache, scan
+sessions, start thumbnails or run gallery timers, and it never requests
+`/index`. **Open** calls `host.openSurface('plugin:artifact-gallery')`. The
+section reports its content height through one `ResizeObserver` and
+`host.setHeight`, capped at 320 px, and disconnects it on `pagehide`. A theme
+change reloads only the status preview; the empty and unavailable states stay
+explicit. The frame is rebuilt from storage whenever the host shows it.
 
 ## Reusing an artifact
 
