@@ -1429,6 +1429,11 @@ try {
     assert.equal(firstFrames.mini, 1);
     assert(firstFrames.thumbs <= 5);
     assert(firstFrames.total <= 6);
+    // Gallery-only body padding reaches every real preview frame without horizontal overflow.
+    const previewPadding = async (selector: string) => miniGuest.frameLocator(selector).first().locator('body').evaluate(node => ({ padding: getComputedStyle(node).paddingTop, root: getComputedStyle(node.ownerDocument.documentElement).fontSize, overflow: node.ownerDocument.documentElement.scrollWidth <= node.ownerDocument.documentElement.clientWidth }));
+    await miniFrame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length > 0);
+    assert.deepEqual(await previewPadding('.thumbnail-frame'), { padding: '14px', root: '14px', overflow: true });
+    assert.deepEqual(await previewPadding('.mini-frame'), { padding: '14px', root: '14px', overflow: true });
     await miniPage.screenshot({ path: join(output, 'panel-mini.png') });
 
     // A second pin selects its own mini preview; a chip switches back without forcing full screen.
@@ -1482,6 +1487,13 @@ try {
     assert(previewBox.width <= 360);
     assert(frameBox.width <= previewBox.width + 1);
     assert(previewBox.height >= 200 && previewBox.height <= 260);
+    // At 360px the immersive viewer frame takes the narrower padding and still does not overflow.
+    await miniGuest.locator('.mini').getByRole('button', { name: 'Plein écran', exact: true }).click();
+    await miniFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+    await miniGuest.frameLocator('.viewer-preview .page-frame').locator('#version').waitFor();
+    assert.deepEqual(await previewPadding('.viewer-preview .page-frame'), { padding: '10.5px', root: '14px', overflow: true });
+    await miniPage.keyboard.press('Escape');
+    await miniFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
 
     // No pin, chip, refresh or maximize action sent anything to the model.
     const miniCalls = await miniPage.evaluate(() => (window as any).calls);
@@ -1596,7 +1608,7 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, panel-only pinned mini preview with chip selection, refresh, maximize, unpin, reload persistence, five-thumbnail frame budget and 360px fit, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, panel-only pinned mini preview with chip selection, refresh, maximize, unpin, reload persistence, five-thumbnail frame budget and 360px fit, gallery preview body padding at desktop and narrow without overflow, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);
