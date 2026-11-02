@@ -80,6 +80,34 @@ précédent et un avis explicite d’indisponibilité ; rien n’est substitué.
 action d’épingle ou de rafraîchissement n’envoie de message ni n’écrit hors de
 cette instance.
 
+Sur la surface panneau uniquement, la bande des épinglés sélectionne aussi un
+aperçu compact au-dessus de la liste. Il réutilise les lectures `/preview` et
+`/index`, le bac isolé et le chemin `display`, et ajoute au plus un cadre ; tant
+qu’il est affiché, le budget de vignettes passe de six à cinq pour que le total
+reste à six. Il se recharge à la sélection, sur **Rafraîchir la source**, à la
+réouverture du panneau et quand il redevient visible, sans minuterie ni
+rafraîchissement périodique propre. Désépingler l’artefact affiché le masque ; un
+rechargement sélectionne la première épingle dont la source se résout encore. La
+surface page garde la bande sans cet aperçu.
+
+### Lecteur focalisé et Bibliothèque
+
+**Plein écran** ouvre le lecteur focalisé : le rendu seul, avec l’espacement
+intérieur de la galerie, un contrôle de fermeture, les actions directes
+ajouter/copier/télécharger/épingler, et précédent/suivant plus un curseur de
+position `n / total` pour la page déjà chargée. Les flèches déplacent aussi entre
+les artefacts quand le lecteur a le focus. Le lecteur focalisé masque la liste des
+ressources, la barre dernière version/type/portée, la pagination et la provenance,
+garde un seul cadre d’aperçu et ne précharge jamais un autre artefact. Son bouton
+**Annotations** ouvre l’interface existante en tiroir compact.
+
+**Bibliothèque** est le gestionnaire de ressources : option dernière version,
+filtres de type et de portée, liste, pagination, épingles et annotations. Il
+s’ouvre depuis la vue détaillée et depuis le lecteur focalisé ; **Lecture** revient
+au mode focalisé sur le même artefact. Changer de mode ne recharge pas l’aperçu.
+Le lecteur focalisé ne parcourt que les lignes déjà chargées dans `viewerRows` ; il
+ne demande pas les pages suivantes. La Bibliothèque garde la pagination complète.
+
 ## Usages courants
 
 - [Retrouver un artefact](browse.md) : portées, filtres et actualisation.

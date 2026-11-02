@@ -22,6 +22,7 @@ export function previewDocument(html: string, context: HostReadyContext, answer:
   policy.httpEquiv = 'Content-Security-Policy';
   policy.content = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   doc.head.prepend(policy);
-  const fonts = doc.createElement('style'); fonts.textContent = fontCss; doc.head.append(fonts);
+  // Gallery-only breathing room; the vendored renderer keeps body{margin:0} and its own width rules.
+  const fonts = doc.createElement('style'); fonts.textContent = fontCss + '\nbody{padding:1rem}@media(max-width:700px){body{padding:.75rem}}'; doc.head.append(fonts);
   return '<!doctype html>' + doc.documentElement.outerHTML;
 }

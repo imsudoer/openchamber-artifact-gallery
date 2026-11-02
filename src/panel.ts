@@ -17,6 +17,7 @@ type Item = ReturnType<Library['list']>[number];
 type Index = ReturnType<Library['index']>;
 type Preferences = { previews: 'visible' | 'manual'; density: 'comfortable' | 'compact'; pageSize: 12 | 24; automatic: boolean; projectIcons: boolean; language: Language };
 type ViewerState = { latest: boolean; scope: 'session' | 'space' | 'all'; type: string };
+type ViewerMode = 'focus' | 'library';
 const host = connectHost(), app = document.getElementById('app')!;
 // Embedded fonts also work behind the host's per-document guest asset token.
 const fonts = document.createElement('style'); fonts.textContent = fontCss; document.head.append(fonts);
@@ -40,9 +41,13 @@ let detail: Item | null = null;
 let viewerState: ViewerState = { latest: true, scope: 'session', type: 'all' };
 let viewerRows: Item[] = [], viewerSelected: Item | null = null, viewerReturn: Item | null = null;
 let viewerPage = 1, viewerPages = 1, viewerTotal = 0, viewerEpoch = 0, viewerSave = Promise.resolve();
+let viewerMode: ViewerMode = 'focus';
 let viewerTitle: HTMLElement, viewerProvenance: HTMLElement, viewerList: HTMLElement, viewerPreview: HTMLElement, viewerActions: HTMLElement, viewerStatus: HTMLElement, viewerActionStatus: HTMLElement, viewerActionError: HTMLElement, viewerPager: HTMLElement;
+let viewerToolbar: HTMLElement, focusBar: HTMLElement, focusPrev: HTMLButtonElement, focusNext: HTMLButtonElement, focusCounter: HTMLElement, focusRange: HTMLInputElement, focusNote: HTMLElement, focusAnnotationsButton: HTMLButtonElement, focusLibraryButton: HTMLButtonElement, readerButton: HTMLButtonElement;
 let viewerRefreshButton: HTMLButtonElement, viewerRefreshStatus: HTMLElement, viewerLastRefresh = 0, viewerRefreshing = false, viewerRefreshTimer: ReturnType<typeof setTimeout>;
 let pins: Pin[] = [], pinRows = new Map<string, Item | 'missing'>(), pinRowsLoaded = false, pinRefresh = { periodic: true };
+let miniPin: string | null = null, miniLoadedPin: string | null = null, miniVersion = 0, miniRefreshing = false, miniSuppressed = false, miniLastRefresh = 0;
+let miniRefreshButton: HTMLButtonElement | null = null;
 let viewerAnnotations: HTMLElement, annotationAdd: HTMLButtonElement, annotationStatus: HTMLElement, annotationError: HTMLElement, annotationEditorSlot: HTMLElement, annotationList: HTMLElement;
 // Annotations are keyed by artifact id (ADR 0002), one instance key each; nothing here is pin state.
 let annotations: Annotation[] = [], annotationsArtifact = '', pendingSelection: { text: string; anchor?: Anchor } | null = null;
@@ -73,6 +78,11 @@ async function persistWhenSettled() {
 const header = el('header', 'toolbar'), actions = el('div', 'toolbar-actions'), scopes = el('div', 'scope-tabs'), scopeContext = el('div', 'scope-context');
 const layout = el('div', 'gallery-layout'), explorer = el('nav', 'explorer'), work = el('div', 'gallery-work'), controls = el('div', 'controls');
 const pinned = el('section', 'pinned'); pinned.setAttribute('aria-label', 'Ressources épinglées');
+// One compact pinned preview in the panel sidebar; the page surface keeps the strip only.
+const mini = el('section', 'mini'); mini.setAttribute('aria-label', 'Aperçu épinglé'); mini.hidden = true;
+const miniHead = el('header', 'mini-head'), miniTitle = el('h2', 'mini-title'), miniActions = el('div', 'mini-actions'), miniPreview = el('div', 'mini-preview'), miniStatus = el('p', 'mini-status');
+miniStatus.setAttribute('role', 'status'); miniStatus.setAttribute('aria-atomic', 'true');
+miniHead.append(miniTitle, miniActions); mini.append(miniHead, miniPreview, miniStatus);
 const notice = el('p', 'notice'), errorLine = el('p', 'error'), transferStatus = el('p', 'transfer-status'), content = el('section', 'content'), destination = el('p', 'destination'), footer = el('footer', 'gallery-footer'), lastRead = el('p', 'last-read');
 notice.setAttribute('role', 'status'); errorLine.setAttribute('role', 'alert'); transferStatus.setAttribute('role', 'status');
 errorLine.setAttribute('aria-atomic', 'true'); transferStatus.setAttribute('aria-live', 'polite'); transferStatus.setAttribute('aria-atomic', 'true');
@@ -143,7 +153,9 @@ async function togglePin(item: Item, control: HTMLButtonElement) {
       const pinScope = dialog.open && dialog.classList.contains('viewer-dialog') ? viewerState.scope : scope;
       const pin = pinFor(item, pinScope, crypto.randomUUID(), Date.now());
       await writePin(host.storage, pin); pins = [pin, ...pins];
+      if (miniEnabled()) { miniPin = pin.pinId; miniSuppressed = false; miniLastRefresh = 0; }
     }
+    if (existing && miniPin === existing.pinId) { miniPin = null; miniSuppressed = true; miniVersion++; }
     pinRows = new Map([...pinRows].filter(([id]) => pinnedPin(id)));
     if (!existing) pinRows.set(item.id, item);
     control.setAttribute('aria-pressed', String(!existing));
@@ -171,23 +183,33 @@ function pinToggle(item: Item) {
 /** Pinned artifacts stay reachable outside the current filters; a gone source stays explicit. */
 function renderPinned() {
   pinned.replaceChildren(); pinned.hidden = !pins.length;
-  if (!pins.length) return;
-  pinned.append(el('h2', '', t('Épinglés')));
-  const list = el('div', 'pinned-list');
-  for (const pin of pins) {
-    const row = pinRows.get(pin.artifactId), title = row && row !== 'missing' ? row.title : t(pinRowsLoaded ? 'Source indisponible' : 'Chargement…');
-    const item = el('div', 'pinned-item'), open = button('', () => { if (row && row !== 'missing') void openViewer(row, open, 'card'); }, 'pinned-open');
-    open.dataset.focus = 'pin:' + pin.pinId;
-    open.append(el('span', 'pinned-title', title), el('span', 'pinned-meta', t('Épinglé · {date}', { date: dateLabel(new Date(pin.createdAt)) })));
-    open.disabled = !row || row === 'missing';
-    const unpin = iconButton('pin', t('Désépingler {title}', { title }), () => void unpinFromStrip(pin), 'icon-button pin-toggle');
-    unpin.setAttribute('aria-pressed', 'true');
-    item.append(open, unpin); list.append(item);
+  if (pins.length) {
+    pinned.append(el('h2', '', t('Épinglés')));
+    const list = el('div', 'pinned-list');
+    for (const pin of pins) {
+      const row = pinRows.get(pin.artifactId), title = row && row !== 'missing' ? row.title : t(pinRowsLoaded ? 'Source indisponible' : 'Chargement…');
+      const item = el('div', 'pinned-item'), open = button('', () => {
+        if (!row || row === 'missing') return;
+        if (miniEnabled()) selectMini(pin); else void openViewer(row, open, 'card', false, 'library');
+      }, 'pinned-open');
+      open.dataset.focus = 'pin:' + pin.pinId;
+      if (miniEnabled()) open.setAttribute('aria-pressed', String(miniPin === pin.pinId));
+      open.append(el('span', 'pinned-title', title), el('span', 'pinned-meta', t('Épinglé · {date}', { date: dateLabel(new Date(pin.createdAt)) })));
+      open.disabled = !row || row === 'missing';
+      const unpin = iconButton('pin', t('Désépingler {title}', { title }), () => void unpinFromStrip(pin), 'icon-button pin-toggle');
+      unpin.setAttribute('aria-pressed', 'true');
+      item.append(open, unpin); list.append(item);
+    }
+    pinned.append(list);
   }
-  pinned.append(list);
+  renderMini();
 }
 async function unpinFromStrip(pin: Pin) {
-  try { await removePin(host.storage, pin.pinId); pins = pins.filter(entry => entry.pinId !== pin.pinId); pinRows.delete(pin.artifactId); renderPinned(); schedulePinRefresh(); if (viewerSelected?.id === pin.artifactId) updateViewerChrome(viewerSelected); transferStatus.textContent = t('Épingle retirée.'); }
+  try {
+    await removePin(host.storage, pin.pinId); pins = pins.filter(entry => entry.pinId !== pin.pinId); pinRows.delete(pin.artifactId);
+    if (miniPin === pin.pinId) { miniPin = null; miniSuppressed = true; miniVersion++; }
+    renderPinned(); schedulePinRefresh(); if (viewerSelected?.id === pin.artifactId) updateViewerChrome(viewerSelected); transferStatus.textContent = t('Épingle retirée.');
+  }
   catch (error) { report(error); }
 }
 async function loadPinRows() {
@@ -196,7 +218,79 @@ async function loadPinRows() {
     try { next.set(pin.artifactId, await request('/item?id=' + pin.artifactId)); }
     catch { next.set(pin.artifactId, 'missing'); }
   }
-  pinRows = next; pinRowsLoaded = true; renderPinned();
+  pinRows = next; pinRowsLoaded = true; renderPinned(); selectFirstMini();
+}
+/** The compact preview exists only in the panel; the full page keeps the pinned strip alone. */
+function miniEnabled() { return context.surface === 'panel'; }
+function miniRow(): Item | null {
+  const pin = miniPin ? pins.find(entry => entry.pinId === miniPin) : undefined;
+  const row = pin ? pinRows.get(pin.artifactId) : undefined;
+  return row && row !== 'missing' ? row : null;
+}
+function miniActive() { return miniEnabled() && !mini.hidden && Boolean(miniRow()); }
+function selectFirstMini() {
+  if (!miniEnabled() || miniPin || miniSuppressed) return;
+  const pin = pins.find(entry => { const row = pinRows.get(entry.artifactId); return row && row !== 'missing'; });
+  if (!pin) return;
+  miniPin = pin.pinId; miniLastRefresh = 0; renderPinned();
+}
+function selectMini(pin: Pin) {
+  const row = pinRows.get(pin.artifactId);
+  if (!row || row === 'missing') return;
+  miniPin = pin.pinId; miniSuppressed = false; miniLastRefresh = 0;
+  renderPinned();
+}
+function renderMini() {
+  if (!miniEnabled()) { mini.hidden = true; return; }
+  const wasHidden = mini.hidden, item = miniRow();
+  mini.hidden = !item;
+  if (!item) {
+    miniLoadedPin = null; miniVersion++; miniPreview.replaceChildren(); miniStatus.textContent = ''; delete miniStatus.dataset.tone;
+    if (!wasHidden) scheduleThumbnails(); return;
+  }
+  miniTitle.textContent = item.title; miniTitle.title = item.title;
+  miniActions.replaceChildren();
+  miniRefreshButton = iconButton('refresh', t('Rafraîchir la source'), () => void loadMini(item, true), 'icon-button mini-refresh');
+  miniRefreshButton.disabled = miniRefreshing;
+  const maximize = iconButton('maximize', t('Plein écran'), () => void openViewer(item, maximize, 'card'), 'icon-button mini-maximize');
+  miniActions.append(miniRefreshButton, maximize, pinToggle(item));
+  miniStatus.textContent = miniLastRefresh ? t('Dernier rafraîchissement · {time}', { time: new Date(miniLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) }) : '';
+  // The viewer already owns the active preview; the mini render loads once it closes.
+  if (miniLoadedPin !== miniPin) {
+    miniPreview.replaceChildren();
+    if (!dialog.open) void loadMini(item, false);
+  }
+  if (wasHidden) scheduleThumbnails();
+}
+async function loadMini(item: Item, announce: boolean) {
+  if (!miniEnabled() || !miniRow()) return;
+  // Remember the attempt before the first await so a re-render never starts a duplicate read.
+  miniLoadedPin = miniPin;
+  const version = ++miniVersion;
+  miniRefreshing = true; if (miniRefreshButton) miniRefreshButton.disabled = true;
+  if (announce) { miniStatus.textContent = t('Rafraîchissement…'); delete miniStatus.dataset.tone; }
+  try {
+    const pin = miniPin ? pins.find(entry => entry.pinId === miniPin) : undefined;
+    // A title pin re-resolves its newest exact title; a path pin follows its newest representation.
+    const resolved = pin?.resourceKey ? await resolvePinnedRow(pin) : item;
+    const target = resolved ?? (pin?.resourceKey?.kind === 'path' ? item : null);
+    if (version !== miniVersion) return;
+    if (!target) throw Error('Aucune version ne correspond encore à la ressource épinglée.');
+    await display(miniPreview, target, false, true);
+    if (version !== miniVersion) return;
+    miniLastRefresh = Date.now();
+    delete miniStatus.dataset.tone;
+    miniStatus.textContent = t('Dernier rafraîchissement · {time}', { time: new Date(miniLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) });
+  } catch (error) {
+    if (version !== miniVersion) return;
+    // The attempt key is already remembered, so a re-render does not retry on its own.
+    const message = error instanceof Error ? error.message : 'Source indisponible.';
+    miniStatus.dataset.tone = 'error';
+    miniStatus.textContent = t('Rafraîchissement indisponible : {message}', { message });
+    if (!miniPreview.childElementCount) miniPreview.replaceChildren(viewerUnavailable(message));
+  } finally {
+    if (version === miniVersion) { miniRefreshing = false; if (miniRefreshButton) miniRefreshButton.disabled = false; }
+  }
 }
 /** One small overflow per artifact: only genuinely secondary actions stay there. */
 function artifactActions(root: HTMLElement, item: Item, surface: 'card' | 'detail' | 'viewer', status: HTMLElement, errors: HTMLElement) {
@@ -206,7 +300,10 @@ function artifactActions(root: HTMLElement, item: Item, surface: 'card' | 'detai
   };
   direct('copy', copyLabel(item), () => void copyArtifact(item, status, errors));
   direct('download', t('Télécharger'), () => void downloadArtifact(item, status, errors));
-  if (surface === 'detail') { const maximize = direct('maximize', t('Plein écran'), () => void openViewer(item, maximize, 'detail')); }
+  if (surface === 'detail') {
+    const maximize = direct('maximize', t('Plein écran'), () => void openViewer(item, maximize, 'detail'));
+    const library = direct('folder', t('Bibliothèque'), () => void openViewer(item, library, 'detail', false, 'library'));
+  }
   if (surface === 'card') return;
   const label = t('Plus d’actions pour {title}', { title: item.title });
   let trigger: HTMLButtonElement | null = null;
@@ -230,12 +327,25 @@ dialog.addEventListener('close', () => {
   resetAnnotations();
   modalVersion++; activePreview = null; detail = null; viewerSelected = null; viewerReturn = null; viewerRows = []; viewerEpoch++;
   clearTimeout(viewerRefreshTimer); viewerLastRefresh = 0; viewerRefreshing = false;
-  dialog.replaceChildren(); scheduleThumbnails();
+  dialog.replaceChildren(); scheduleThumbnails(); renderMini();
   if (document.activeElement !== document.body) return;
   (target?.isConnected ? target : itemId ? content.querySelector<HTMLElement>(`[data-focus="card:${itemId}"]`) : null)?.focus({ preventScroll: true });
 });
-dialog.addEventListener('cancel', event => { if (dialog.classList.contains('viewer-dialog')) { event.preventDefault(); void closeViewer(); } });
+dialog.addEventListener('cancel', event => {
+  if (!dialog.classList.contains('viewer-dialog')) return;
+  event.preventDefault();
+  // Escape closes the annotation drawer before leaving the focused reader.
+  if (viewerMode === 'focus' && dialog.classList.contains('focus-annotations')) { toggleFocusAnnotations(); return; }
+  void closeViewer();
+});
 dialog.addEventListener('click', event => { if (event.target === dialog) { const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) { if (dialog.classList.contains('viewer-dialog')) void closeViewer(); else closeDialog(); } } });
+dialog.addEventListener('keydown', event => {
+  if (viewerMode !== 'focus' || event.defaultPrevented) return;
+  const target = event.target;
+  if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if (event.key === 'ArrowLeft') { event.preventDefault(); navigateFocus(-1); }
+  else if (event.key === 'ArrowRight') { event.preventDefault(); navigateFocus(1); }
+});
 
 function filters() {
   return new URLSearchParams({ scope, project, type, q: query, page: String(page), size: String(settings.pageSize), ...(context.session ? { session: context.session.id } : {}), ...(context.directory ? { directory: context.directory } : {}) });
@@ -277,7 +387,7 @@ function renderChrome() {
   if (!mounted) return;
   projectIcons.configure(settings.projectIcons, location.origin, context.theme.mode);
   document.documentElement.lang = locale; document.title = t('Galerie'); header.querySelector('h1')!.textContent = t('Galerie');
-  content.setAttribute('aria-label', t('Artefacts')); explorer.setAttribute('aria-label', t('Explorer les espaces')); scopes.setAttribute('aria-label', t('Portée de la galerie')); pinned.setAttribute('aria-label', t('Ressources épinglées'));
+  content.setAttribute('aria-label', t('Artefacts')); explorer.setAttribute('aria-label', t('Explorer les espaces')); scopes.setAttribute('aria-label', t('Portée de la galerie')); pinned.setAttribute('aria-label', t('Ressources épinglées')); mini.setAttribute('aria-label', t('Aperçu épinglé'));
   exploreButton.textContent = t('Explorer'); settingsButton.update({ label: t('Réglages') }); refreshButton.update({ label: t('Actualiser') });
   settingsNode.setAttribute('aria-label', t('Réglages de la galerie')); settingsNode.title = t('Réglages de la galerie');
   refreshNode.title = t('Actualiser');
@@ -299,6 +409,7 @@ function renderChrome() {
   search.update({ label: t('Rechercher les artefacts'), placeholder: t(scope === 'session' ? 'Rechercher dans cette session…' : scope === 'space' ? middle === 'Chats' ? 'Rechercher dans Chats…' : 'Rechercher dans ce projet…' : 'Rechercher les artefacts…') });
   renderSpaces(explorer);
   renderStatus();
+  renderMini();
 }
 function mount() {
   header.append(el('h1', '', 'Galerie'), actions); actions.append(exploreButton);
@@ -313,7 +424,7 @@ function mount() {
   search = mountSearchField(searchSlot, { value: '', label: 'Rechercher les artefacts', placeholder: 'Rechercher', onChange(value) { query = value.slice(0, 1000); search.update({ value: query }); page = 1; clearTimeout(searchTimer); searchTimer = setTimeout(changeView, 180); } });
   typePicker = mountSelect(typeSlot, { value: type, options: [{ id: 'all', label: 'Tous les types' }, ...Object.entries(kinds).map(([id, label]) => ({ id, label }))], onChange(value) { type = value; page = 1; typePicker.update({ value }); changeView(); } });
   typeSlot.querySelector('button')?.setAttribute('aria-label', 'Filtrer par type');
-  work.append(controls, pinned, notice, errorLine, transferStatus, content); layout.append(explorer, work);
+  work.append(controls, pinned, ...(miniEnabled() ? [mini] : []), notice, errorLine, transferStatus, content); layout.append(explorer, work);
   footer.append(destination, lastRead);
   app.replaceChildren(header, scopes, scopeContext, layout, footer, projectMenu, dialog); mounted = true; renderChrome();
 }
@@ -342,7 +453,7 @@ function renderStatus() {
 function updateLanguage() {
   if (!setLocale(context.locale, settings.language) || !mounted) return;
   rerender(true);
-  if (dialog.open) { if (dialog.classList.contains('settings-dialog')) openSettings(); else if (dialog.classList.contains('viewer-dialog') && viewerSelected && !annotationEditor) void openViewer(viewerSelected, null, 'viewer'); else if (detail) void openDetail(detail); }
+  if (dialog.open) { if (dialog.classList.contains('settings-dialog')) openSettings(); else if (dialog.classList.contains('viewer-dialog') && viewerSelected && !annotationEditor) void openViewer(viewerSelected, null, 'viewer', false, viewerMode); else if (detail) void openDetail(detail); }
 }
 async function refresh(force = false) {
   if (refreshing || !mounted || !cacheReady) return;
@@ -366,16 +477,30 @@ function followContext() {
   closeDialog(); resetFilters(); result = null; viewEpoch++; version = ''; transferStatus.textContent = ''; clearThumbnails(); content.replaceChildren(); rerender();
   clearTimeout(contextTimer); contextTimer = setTimeout(() => void loadIndex(), 0);
 }
-document.addEventListener('visibilitychange', () => { if (!mounted) return; scheduleThumbnails(); schedulePinRefresh(); if (document.visibilityState === 'visible') void refresh(); else clearTimeout(timer); });
-window.addEventListener('pagehide', () => { disposed = true; projectIcons.clear(); clearTimeout(cacheTimer); clearTimeout(timer); clearTimeout(searchTimer); clearTimeout(contextTimer); clearTimeout(viewerRefreshTimer); clearThumbnails(); host.dispose(); });
+document.addEventListener('visibilitychange', () => {
+  if (!mounted) return; scheduleThumbnails(); schedulePinRefresh();
+  if (document.visibilityState === 'visible') { void refresh(); const row = miniRow(); if (row && !dialog.open) void loadMini(row, false); }
+  else clearTimeout(timer);
+});
+window.addEventListener('pagehide', () => { disposed = true; projectIcons.clear(); clearTimeout(cacheTimer); clearTimeout(timer); clearTimeout(searchTimer); clearTimeout(contextTimer); clearTimeout(viewerRefreshTimer); clearThumbnails(); frameSizes.disconnect(); miniVersion++; host.dispose(); });
 
-const frameSizes = new ResizeObserver(entries => { for (const entry of entries) { const frame = entry.target.querySelector<HTMLIFrameElement>('.thumbnail-frame'); if (frame) frame.style.transform = `scale(${entry.contentRect.width / 720})`; } });
+const frameSizes = new ResizeObserver(entries => {
+  for (const entry of entries) {
+    const frame = entry.target.querySelector<HTMLIFrameElement>('.thumbnail-frame, .mini-frame');
+    if (!frame) continue;
+    const mini = frame.classList.contains('mini-frame');
+    // The mini frame fits both axes so its bounded area never overflows sideways.
+    const scale = mini ? Math.min(entry.contentRect.width / 720, entry.contentRect.height / 440) : entry.contentRect.width / 720;
+    frame.style.transform = mini ? `translateX(-50%) scale(${scale})` : `scale(${scale})`;
+  }
+});
 const observer = new IntersectionObserver(entries => { for (const entry of entries) (entry.target as HTMLElement).dataset.visible = String(entry.isIntersecting); scheduleThumbnails(); });
 const active = new Set<HTMLElement>(), queue: HTMLElement[] = []; let loading = 0;
 function unload(root: HTMLElement) { root.dataset.epoch = String(Number(root.dataset.epoch ?? 0) + 1); frameSizes.unobserve(root); root.replaceChildren(el('span', 'placeholder', root.dataset.format ?? '')); active.delete(root); }
-function clearThumbnails() { generation++; observer.disconnect(); frameSizes.disconnect(); queue.length = 0; for (const root of active) unload(root); }
+function clearThumbnails() { generation++; observer.disconnect(); queue.length = 0; for (const root of active) unload(root); }
 function scheduleThumbnails() {
-  const visible = settings.previews === 'visible' && !dialog.open && document.visibilityState === 'visible' ? [...content.querySelectorAll<HTMLElement>('.thumbnail[data-visible="true"]')].slice(0, 6) : [];
+  // One mini preview shares the frame budget: at most five thumbnails stay active beside it.
+  const visible = settings.previews === 'visible' && !dialog.open && document.visibilityState === 'visible' ? [...content.querySelectorAll<HTMLElement>('.thumbnail[data-visible="true"]')].slice(0, miniActive() ? 5 : 6) : [];
   for (const root of active) if (!visible.includes(root)) unload(root);
   for (const root of visible) if (!active.has(root)) { active.add(root); queue.push(root); }
   void drain(); void drain();
@@ -446,9 +571,9 @@ async function bytes(resource: { key: string; mime: string; size: number }, curr
   return new Blob(chunks, { type: resource.mime });
 }
 async function dataUrl(blob: Blob): Promise<string> { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error('Image illisible.')); reader.readAsDataURL(blob); }); }
-function iframe(root: HTMLElement, html: string, title: string, expanded: boolean, answer: unknown = null) {
+function iframe(root: HTMLElement, html: string, title: string, expanded: boolean, answer: unknown = null, mini = false) {
   const frame = document.createElement('iframe'); frame.title = title; frame.setAttribute('sandbox', 'allow-scripts'); frame.referrerPolicy = 'no-referrer'; frame.srcdoc = previewDocument(html, context, answer);
-  frame.className = expanded ? 'page-frame' : 'thumbnail-frame'; if (!expanded) { frame.tabIndex = -1; frame.setAttribute('aria-hidden', 'true'); }
+  frame.className = expanded ? 'page-frame' : mini ? 'mini-frame' : 'thumbnail-frame'; if (!expanded) { frame.tabIndex = -1; frame.setAttribute('aria-hidden', 'true'); }
   root.replaceChildren(frame);
   if (expanded) {
     activePreview = frame; frameReady = false; pendingReveal = null;
@@ -464,23 +589,27 @@ function iframe(root: HTMLElement, html: string, title: string, expanded: boolea
         if (pendingReveal) { postFrame(htmlRenderRevealMessage(pendingReveal)); pendingReveal = null; }
       });
     }
-  } else { frame.style.transform = `scale(${root.clientWidth / 720})`; frameSizes.observe(root); }
+  } else {
+    const scale = mini ? Math.min(root.clientWidth / 720, root.clientHeight / 440) : root.clientWidth / 720;
+    frame.style.transform = mini ? `translateX(-50%) scale(${scale})` : `scale(${scale})`;
+    frameSizes.observe(root);
+  }
 }
-async function display(root: HTMLElement, item: Item, expanded: boolean) {
-  const version = expanded ? modalVersion : generation, epoch = root.dataset.epoch;
-  const current = () => root.isConnected && version === (expanded ? modalVersion : generation) && (expanded || active.has(root) && root.dataset.epoch === epoch);
+async function display(root: HTMLElement, item: Item, expanded: boolean, mini = false) {
+  const version = expanded ? modalVersion : mini ? miniVersion : generation, epoch = root.dataset.epoch;
+  const current = () => root.isConnected && version === (expanded ? modalVersion : mini ? miniVersion : generation) && (expanded || mini || active.has(root) && root.dataset.epoch === epoch);
   const preview = await request('/preview?id=' + item.id); if (!current()) return;
   if (preview.kind === 'page') {
     let html = preview.html;
     for (const image of preview.images) { if (!current()) return; const source = await dataUrl(await bytes(image, current)); html = html.split(image.source).join(source); }
-    if (!current()) return; iframe(root, html, item.title, expanded, preview.answer);
+    if (!current()) return; iframe(root, html, item.title, expanded, preview.answer, mini);
     if (expanded && preview.missing.length) root.append(el('p', 'source-note', t('{count} image(s) source indisponible(s).', { count: preview.missing.length })));
   } else if (item.kind === 'image') {
     const source = await dataUrl(await bytes(preview.resource, current)); if (!current()) return;
     const img = document.createElement('img'); img.alt = item.title; img.src = source; root.replaceChildren(img);
   } else if (['MD', 'TXT', 'CSV', 'TSV', 'HTML', 'HTM'].includes(item.format)) {
     const text = await (await bytes(preview.resource, current)).text(); if (!current()) return;
-    if (['HTML', 'HTM'].includes(item.format)) iframe(root, text, item.title, expanded); else root.replaceChildren(el('pre', 'document-text', text));
+    if (['HTML', 'HTM'].includes(item.format)) iframe(root, text, item.title, expanded, null, mini); else root.replaceChildren(el('pre', 'document-text', text));
   } else root.replaceChildren(el('p', 'source-note', t('Fichier {format} disponible. Ouvre sa session pour utiliser le lecteur natif.', { format: item.format })));
 }
 function dialogHeader(title: string) {
@@ -819,6 +948,54 @@ function updateViewerChrome(item: Item) {
   delete viewerRefreshStatus.dataset.tone;
   viewerRefreshStatus.textContent = isPinned && viewerLastRefresh ? t('Dernier rafraîchissement · {time}', { time: refreshTime() }) : '';
   viewerStatus.textContent = t('{count} ressources', { count: viewerTotal });
+  renderFocusBar();
+}
+/** Focused reader and library share one viewer DOM; only the chrome and navigation differ. */
+function applyViewerMode() {
+  const focus = viewerMode === 'focus';
+  dialog.classList.toggle('focus-mode', focus);
+  dialog.classList.toggle('library-mode', !focus);
+  focusBar.hidden = !focus;
+  viewerToolbar.hidden = focus;
+  viewerList.hidden = focus;
+  viewerPager.hidden = focus;
+  viewerProvenance.hidden = focus;
+  readerButton.hidden = focus;
+  if (!focus) dialog.classList.remove('focus-annotations');
+  focusAnnotationsButton.setAttribute('aria-pressed', String(dialog.classList.contains('focus-annotations')));
+  renderFocusBar();
+}
+function switchViewerMode(mode: ViewerMode) {
+  if (viewerMode === mode) return;
+  viewerMode = mode;
+  applyViewerMode();
+}
+function renderFocusBar() {
+  if (!focusBar) return;
+  const index = viewerSelected ? viewerRows.findIndex(row => row.id === viewerSelected.id) : -1;
+  // A cross-session detail can be read outside the loaded page: show it honestly as 1 / 1.
+  const detached = Boolean(viewerSelected) && index < 0;
+  const total = detached ? 1 : viewerRows.length, current = detached ? 1 : index >= 0 ? index + 1 : 0;
+  focusCounter.textContent = t('{current} / {total}', { current, total });
+  focusPrev.disabled = detached || index <= 0;
+  focusNext.disabled = detached || index < 0 || index >= total - 1;
+  focusRange.max = String(Math.max(1, total));
+  focusRange.value = String(Math.max(1, current));
+  focusRange.disabled = detached || total <= 1;
+  focusRange.title = detached ? t('Cet artefact n’appartient pas à la page chargée.') : '';
+  focusRange.setAttribute('aria-valuetext', t('{current} / {total}', { current, total }));
+  focusNote.hidden = !detached;
+  focusNote.textContent = detached ? t('Hors de la page chargée') : '';
+}
+function navigateFocus(delta: number) {
+  const index = viewerRows.findIndex(row => row.id === viewerSelected?.id);
+  const next = viewerRows[index + delta];
+  if (next) void selectViewer(next);
+}
+function toggleFocusAnnotations() {
+  if (viewerMode !== 'focus') return;
+  const open = dialog.classList.toggle('focus-annotations');
+  focusAnnotationsButton.setAttribute('aria-pressed', String(open));
 }
 const refreshTime = () => new Date(viewerLastRefresh).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 async function selectViewer(item: Item) {
@@ -857,25 +1034,48 @@ async function loadViewer(preferred?: Item, exact = false) {
     renderViewerList();
     const nextSelection = selected ?? viewerRows[0];
     if (nextSelection) await selectViewer(nextSelection);
-    else { viewerSelected = null; viewerPreview.replaceChildren(el('p', 'source-note', t('Aucune ressource pour ces filtres.'))); viewerStatus.textContent = t('{count} ressources', { count: 0 }); }
+    else { viewerSelected = null; viewerPreview.replaceChildren(el('p', 'source-note', t('Aucune ressource pour ces filtres.'))); viewerStatus.textContent = t('{count} ressources', { count: 0 }); renderFocusBar(); }
   } catch (error) {
     if (epoch !== viewerEpoch) return;
     viewerRows = []; viewerTotal = 0; renderViewerList();
     viewerPreview.replaceChildren(viewerUnavailable(t(error instanceof Error ? error.message : 'Source indisponible.')));
-    viewerStatus.textContent = '';
+    viewerStatus.textContent = ''; renderFocusBar();
   }
 }
-async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'card' | 'detail' | 'viewer', exact = false) {
+async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'card' | 'detail' | 'viewer', exact = false, mode: ViewerMode = 'focus') {
   if (surface !== 'viewer') viewerReturn = surface === 'detail' ? item : null;
   const wasOpen = dialog.open;
+  viewerMode = mode;
   resetAnnotations();
   modalVersion++; activePreview = null; dialog.replaceChildren(); dialog.className = 'preview-dialog viewer-dialog';
   const head = el('header', 'viewer-header'), heading = el('div', 'viewer-heading');
   viewerTitle = el('h2', '', item.title); viewerTitle.id = 'preview-title';
   viewerProvenance = el('p', 'viewer-provenance');
   heading.append(viewerTitle, viewerProvenance);
-  head.append(heading, iconButton('close', t('Fermer'), () => void closeViewer(), 'icon-button dialog-close'));
-  const toolbar = el('div', 'viewer-toolbar');
+  readerButton = button('', () => switchViewerMode('focus'), 'plain-button viewer-reader');
+  readerButton.append(icon('display'), el('span', '', t('Lecture')));
+  readerButton.title = t('Lecture');
+  head.append(heading, readerButton, iconButton('close', t('Fermer'), () => void closeViewer(), 'icon-button dialog-close'));
+
+  focusBar = el('div', 'focus-bar');
+  focusPrev = button('‹', () => navigateFocus(-1), 'plain-button focus-nav');
+  focusPrev.setAttribute('aria-label', t('Artefact précédent')); focusPrev.title = t('Artefact précédent');
+  focusNext = button('›', () => navigateFocus(1), 'plain-button focus-nav');
+  focusNext.setAttribute('aria-label', t('Artefact suivant')); focusNext.title = t('Artefact suivant');
+  focusCounter = el('span', 'focus-counter');
+  focusRange = document.createElement('input'); focusRange.type = 'range'; focusRange.className = 'focus-range';
+  focusRange.min = '1'; focusRange.max = '1'; focusRange.value = '1'; focusRange.step = '1';
+  focusRange.setAttribute('aria-label', t('Naviguer entre les artefacts'));
+  focusRange.oninput = () => { const row = viewerRows[Number(focusRange.value) - 1]; if (row && row.id !== viewerSelected?.id) void selectViewer(row); };
+  focusNote = el('span', 'focus-note'); focusNote.hidden = true;
+  focusAnnotationsButton = button(t('Annotations'), toggleFocusAnnotations, 'plain-button focus-annotations');
+  focusAnnotationsButton.setAttribute('aria-pressed', 'false');
+  focusLibraryButton = button('', () => switchViewerMode('library'), 'plain-button focus-library');
+  focusLibraryButton.append(icon('folder'), el('span', '', t('Bibliothèque')));
+  focusLibraryButton.title = t('Bibliothèque');
+  focusBar.append(focusPrev, focusCounter, focusNext, focusRange, focusNote, focusAnnotationsButton, focusLibraryButton);
+
+  viewerToolbar = el('div', 'viewer-toolbar');
   const latestWrap = el('div', 'viewer-latest-wrap');
   const latestHelp = el('span', 'visually-hidden', t('Le plus récent par fichier ou titre de page, dans la portée choisie : les fichiers sont regroupés par même chemin, les pages immuables par titre exact.'));
   latestHelp.id = 'viewer-latest-help';
@@ -900,7 +1100,7 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   viewerRefreshButton = button(t('Rafraîchir la source'), () => void refreshViewer(false), 'plain-button viewer-refresh');
   viewerRefreshButton.hidden = true;
   viewerRefreshStatus = el('p', 'viewer-refresh-status'); viewerRefreshStatus.setAttribute('role', 'status'); viewerRefreshStatus.setAttribute('aria-atomic', 'true');
-  toolbar.append(latestWrap, typeSlot, scopeGroup, viewerRefreshButton, viewerStatus, viewerRefreshStatus);
+  viewerToolbar.append(latestWrap, typeSlot, scopeGroup, viewerRefreshButton, viewerStatus, viewerRefreshStatus);
   viewerList = el('nav', 'viewer-list'); viewerList.setAttribute('aria-label', t('Ressources'));
   viewerPreview = el('div', 'expanded-preview viewer-preview');
   viewerActions = el('div', 'viewer-actions');
@@ -918,7 +1118,7 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   viewerPager = el('div', 'viewer-pager');
   const stage = el('div', 'viewer-stage'); stage.append(viewerPreview, viewerActions, viewerActionStatus, viewerActionError, viewerAnnotations);
   const body = el('div', 'viewer-body'); body.append(viewerList, stage);
-  dialog.append(head, toolbar, body, viewerPager); showDialog();
+  dialog.append(head, focusBar, viewerToolbar, body, viewerPager); applyViewerMode(); showDialog();
   if (!wasOpen) returnFocus = trigger ?? returnFocus;
   await loadViewer(item, exact);
 }
@@ -1005,7 +1205,7 @@ async function openPendingItem() {
     if (epoch !== viewEpoch) return;
     // Old chips (artifactId only) keep opening the detail view; annotation chips reopen the viewer on the anchor.
     if (!annotationId) { await openDetail(item); return; }
-    await openViewer(item, null, 'viewer', true);
+    await openViewer(item, null, 'viewer', true, 'library');
     await focusAnnotation(annotationId);
   } catch (error) { report(error); }
 }

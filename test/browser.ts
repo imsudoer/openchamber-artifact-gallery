@@ -51,7 +51,7 @@ const shell = `<!doctype html><style>html,body{margin:0;height:100%;background:#
 const frame=document.getElementById('guest');window.calls=[];window.payloads=[];window.storage={};window.copyOversize=false;window.clipboardFault=false;window.sourceVersion=1;window.previewMissing=false;window.hiddenId=null;window.previewDelay=0;Object.defineProperty(window,'preferences',{get(){return window.storage.preferences??null},set(v){window.storage.preferences=v}});window.activeSession={id:'ses_demo',title:'Fixture',busy:false};window.activeDirectory='/fixture';
 window.switchSession=function(id,directory){window.activeSession=id?{id,title:id,busy:false}:null;window.activeDirectory=directory;frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'directory',payload:{directory}},'*');frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'session',payload:{session:window.activeSession}},'*')};
 window.theme=function(light=false){const bg=light?'#fafafa':'#171717',fg=light?'#222222':'#dedede';return {mode:light?'light':'dark',tokens:{background:bg,elevated:light?'#eeeeee':'#242424',foreground:fg,elevatedForeground:fg,muted:light?'#666666':'#aaaaaa',mutedSurface:bg,subtle:bg,border:light?'#dddddd':'#444444',hover:light?'#dddddd':'#333333',active:'#555555',selection:light?'#e2e4ee':'#333345',selectionForeground:fg,focus:'#91a1ff',primary:'#91a1ff',primaryForeground:bg,primaryText:'#91a1ff',success:'#70d58b',warning:'#edca72',error:'#dd7777',info:'#91a1ff',successText:'#70d58b',warningText:'#edca72',errorText:'#dd7777',infoText:'#91a1ff',font:'"Geist Sans", sans-serif',mono:'monospace',radius:'9px'}}};
-window.locale='fr';window.ready=function(light=false,overrides={}){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'ready',payload:{theme:{...theme(light),tokens:{...theme(light).tokens,...overrides}},locale:window.locale,directory:window.activeDirectory,session:window.activeSession,surface:'page',connection:{connected:false,account:null},settings:{},item:null}},'*')};
+window.locale='fr';window.ready=function(light=false,overrides={}){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'ready',payload:{theme:{...theme(light),tokens:{...theme(light).tokens,...overrides}},locale:window.locale,directory:window.activeDirectory,session:window.activeSession,surface:window.surface??'page',connection:{connected:false,account:null},settings:{},item:null}},'*')};
 window.addEventListener('message',e=>{const m=e.data;if(e.source!==frame.contentWindow||m.channel!=='openchamber.sdk'||m.type!=='storage')return;const fail=window.storageFault==='preferences'?m.payload.key==='preferences':window.storageFault==='cache'&&m.payload.key!=='preferences';if(!fail)return;e.stopImmediatePropagation();window.payloads.push({type:m.type,payload:m.payload,failed:true});frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Fixture storage failure'},'*')},true);
 window.addEventListener('message',async e=>{if(e.source!==frame.contentWindow)return;const m=e.data;if(m.channel!=='openchamber.sdk')return;if(m.type==='hello'){ready();return}window.calls.push(m.type);window.payloads.push({type:m.type,payload:m.payload,target:window.activeSession?.id});let payload={};if(m.type==='workspace-read')payload={kind:'projects',state:'ready',projects:${JSON.stringify(projects)}};else if(m.type==='storage'){const {op,key,value}=m.payload;if(op==='set')window.storage[key]=value;if(op==='delete')delete window.storage[key];payload=op==='get'?{storage:true,op,found:key in window.storage,...(key in window.storage?{value:window.storage[key]}:{})}:op==='keys'?{storage:true,op,keys:Object.keys(window.storage)}:{storage:true,op}}else if(m.type==='service-request'){const r=await fetch('/fixture-service',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...m.payload,flags:{copyOversize:window.copyOversize,viewer:window.viewerMode,sourceVersion:window.sourceVersion,previewMissing:window.previewMissing,hiddenId:window.hiddenId,previewDelay:window.previewDelay}})});payload=await r.json()}if(m.type==='clipboard-write'&&window.clipboardFault){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Clipboard denied'},'*');return}frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:true,payload},'*')});</script>`;
 const iconModule = await Bun.build({ entrypoints: [join(root, 'src/project-icons.ts')], target: 'browser' });
@@ -132,6 +132,8 @@ try {
   const frame = page.frames().find((frame: any) => frame.url().includes('/panel/'))!;
   const cards = async (count: number) => { await frame.waitForFunction((n: number) => document.querySelectorAll('.artifact').length === n, count); };
   await cards(3);
+  // The compact pinned preview is a panel-only surface; the full page never grows that section.
+  assert.equal(await guest.locator('.mini').count(), 0);
   await guest.locator('.explorer .space-icon img').waitFor();
   assert.equal(await guest.getByRole('button', { name: 'Explorer Maison', exact: true }).locator('.space-icon').innerText(), 'M');
   const iconCalls = () => page.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'service-request' && p.payload.path.startsWith('/project-icon?')).map((p: any) => p.payload.path));
@@ -555,6 +557,7 @@ try {
     assert.equal(await dialog.getByRole('button', { name: 'Copier le contenu', exact: true }).isVisible(), true);
     assert.equal(await dialog.getByRole('button', { name: 'Télécharger', exact: true }).isVisible(), true);
     assert.equal(await dialog.getByRole('button', { name: 'Plein écran', exact: true }).isVisible(), true);
+    assert.equal(await dialog.getByRole('button', { name: 'Bibliothèque', exact: true }).isVisible(), true);
     const detailTrigger = dialog.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true });
     await detailTrigger.click();
     assert.equal(await dialog.getByRole('menuitem').count(), 1);
@@ -643,7 +646,7 @@ try {
     await open.click();
     await dialog.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
     assert.equal(await dialog.locator('.detail-actions').evaluate(node => node.scrollWidth <= node.clientWidth), true);
-    for (const name of ['Copier le contenu', 'Télécharger', 'Plein écran']) {
+    for (const name of ['Copier le contenu', 'Télécharger', 'Plein écran', 'Bibliothèque']) {
       const control = dialog.getByRole('button', { name, exact: true });
       await control.scrollIntoViewIfNeeded();
       assert.equal(await control.evaluate(hit), true);
@@ -694,6 +697,9 @@ try {
     const openCardViewer = async () => {
       await viewerGuest.locator('.artifact').filter({ has: viewerGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
       await viewerDialog.waitFor();
+      // Full screen is the focused reader; the resource manager is the explicit Library mode.
+      await viewerDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+      await viewerDialog.locator('.viewer-list').waitFor();
     };
     const scopeButton = (name: string) => viewerDialog.getByRole('group', { name: 'Portée du visualiseur' }).getByRole('button', { name, exact: true });
     const contrast = (a: string, b: string) => {
@@ -881,6 +887,146 @@ try {
     assert.deepEqual(viewerErrors, []);
   } finally { await viewer.close(); }
 
+  // Focused reader: artifact only, slider navigation, annotation drawer, explicit Library switch.
+  const focus = await browser.newPage({ viewport: { width: 1180, height: 800 } });
+  const focusErrors: string[] = [];
+  try {
+    focus.on('pageerror', (error: Error) => focusErrors.push(error.message));
+    await focus.addInitScript(() => { (window as any).viewerMode = true; });
+    await focus.goto(server.url.href);
+    const focusGuest = focus.frameLocator('#guest');
+    await focusGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    const focusFrame = focus.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await focusFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 5);
+    const focusDialog = focusGuest.locator('.viewer-dialog');
+    const focusInner = focusGuest.frameLocator('.viewer-preview .page-frame');
+    const focusCounter = () => focusDialog.locator('.focus-counter').innerText();
+    const focusTitle = () => focusDialog.locator('#preview-title').innerText();
+    const openFocus = async () => {
+      await focusGuest.locator('.artifact').filter({ has: focusGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
+      await focusDialog.waitFor();
+      await focusInner.locator('#version').waitFor();
+    };
+    await openFocus();
+
+    // Only the artifact render: no manager chrome, one frame, no preloaded siblings.
+    assert.equal(await focusDialog.locator('.focus-bar').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-toolbar').isVisible(), false);
+    assert.equal(await focusDialog.locator('.viewer-list').isVisible(), false);
+    assert.equal(await focusDialog.locator('.viewer-pager').isVisible(), false);
+    assert.equal(await focusDialog.locator('.viewer-provenance').isVisible(), false);
+    assert.equal(await focusDialog.locator('iframe').count(), 1);
+    assert.equal(await focusDialog.locator('.thumbnail-frame, .mini-frame').count(), 0);
+    assert.equal(await focusTitle(), 'Carte des services');
+    assert.equal(await focusCounter(), '4 / 4');
+    assert.equal(await focusDialog.getByRole('button', { name: 'Fermer', exact: true }).isVisible(), true);
+    assert.equal(await focusDialog.getByRole('button', { name: 'Ajouter au message', exact: true }).isVisible(), true);
+    assert.equal(await focusDialog.getByRole('button', { name: 'Copier le contenu', exact: true }).isVisible(), true);
+    assert.equal(await focusDialog.getByRole('button', { name: 'Télécharger', exact: true }).isVisible(), true);
+
+    // Previous/next, counter, range and keyboard Left/Right navigate the already loaded page.
+    await focusDialog.getByRole('button', { name: 'Artefact précédent', exact: true }).click();
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent?.startsWith('Rapport_'));
+    assert.equal(await focusCounter(), '3 / 4');
+    await focusDialog.getByRole('button', { name: 'Artefact suivant', exact: true }).click();
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+    assert.equal(await focusCounter(), '4 / 4');
+    await focusDialog.getByRole('button', { name: 'Fermer', exact: true }).focus();
+    await focus.keyboard.press('ArrowLeft');
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent?.startsWith('Rapport_'));
+    await focus.keyboard.press('ArrowRight');
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+    const slider = focusDialog.getByRole('slider', { name: 'Naviguer entre les artefacts' });
+    const setSlider = (value: string) => slider.evaluate((node, next) => { (node as HTMLInputElement).value = next; node.dispatchEvent(new Event('input', { bubbles: true })); }, value);
+    await setSlider('3');
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent?.startsWith('Rapport_'));
+    assert.equal(await focusCounter(), '3 / 4');
+    await setSlider('4');
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+
+    // Annotations stay reachable as a compact drawer without leaving the focused reader.
+    const annotationsToggle = focusDialog.getByRole('button', { name: 'Annotations', exact: true });
+    await annotationsToggle.click();
+    assert.equal(await focusDialog.locator('.viewer-annotations').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-annotations').getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).isVisible(), true);
+    assert.equal(await annotationsToggle.getAttribute('aria-pressed'), 'true');
+    await annotationsToggle.click();
+    assert.equal(await focusDialog.locator('.viewer-annotations').isVisible(), false);
+
+    // Library is an explicit mode switch on the same artifact; Reader returns without reloading.
+    await focusDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+    assert.equal(await focusDialog.locator('.viewer-list').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-toolbar').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-pager').isVisible(), true);
+    assert.equal(await focusDialog.locator('.focus-bar').isVisible(), false);
+    assert.equal(await focusDialog.locator('.viewer-annotations').isVisible(), true);
+    await focusDialog.getByRole('button', { name: 'Lecture', exact: true }).click();
+    assert.equal(await focusDialog.locator('.focus-bar').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-list').isVisible(), false);
+    assert.equal(await focusTitle(), 'Carte des services');
+
+    // 360px and both themes keep the reader chrome and preview inside the viewport.
+    await focus.setViewportSize({ width: 360, height: 800 });
+    assert.equal(await focusFrame.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    assert.equal(await focusDialog.locator('.focus-bar').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    const focusBox = await focusDialog.boundingBox();
+    assert(focusBox && focusBox.width <= 360 && focusBox.height <= 800);
+    assert.equal(await focusInner.locator('html').evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    assert.equal(await focusDialog.getByRole('button', { name: 'Fermer', exact: true }).isVisible(), true);
+    await annotationsToggle.click();
+    assert.equal(await focusDialog.locator('.viewer-annotations').isVisible(), true);
+    assert.equal(await focusDialog.locator('.viewer-annotations').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    await annotationsToggle.click();
+    await focus.evaluate(() => (window as any).ready(true));
+    await focusFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(250, 250, 250)');
+    assert.equal(await focusDialog.locator('.focus-bar').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    assert.equal(await focusInner.locator('html').evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    await focus.evaluate(() => (window as any).ready(false));
+    await focusFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(23, 23, 23)');
+    await focus.setViewportSize({ width: 1180, height: 800 });
+
+    // Detail offers both modes explicitly: Full screen is the reader, Library is the manager.
+    await focus.keyboard.press('Escape');
+    await focusFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    await focusGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).click();
+    const focusDetail = focusGuest.locator('.preview-dialog');
+    await focusDetail.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
+    assert.equal(await focusDetail.getByRole('button', { name: 'Plein écran', exact: true }).isVisible(), true);
+    assert.equal(await focusDetail.getByRole('button', { name: 'Bibliothèque', exact: true }).isVisible(), true);
+    await focusDetail.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+    await focusDialog.waitFor();
+    assert.equal(await focusDialog.locator('.viewer-list').isVisible(), true);
+    await focus.keyboard.press('Escape');
+    await focusDetail.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
+    await focus.keyboard.press('Escape');
+    await focusFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+
+    // A cross-session detail is outside the loaded page: 1 / 1, disabled navigation and a clear reason.
+    await focusGuest.getByRole('button', { name: 'Tout', exact: true }).click();
+    await focusGuest.getByRole('button', { name: 'Ouvrir Autre carte', exact: true }).waitFor();
+    await focusGuest.getByRole('button', { name: 'Ouvrir Autre carte', exact: true }).click();
+    const crossDetail = focusGuest.locator('.preview-dialog');
+    await crossDetail.getByRole('heading', { name: 'Autre carte', exact: true }).waitFor();
+    await crossDetail.getByRole('button', { name: 'Plein écran', exact: true }).click();
+    await focusDialog.waitFor();
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Autre carte');
+    await focusFrame.waitForFunction(() => document.querySelector('.focus-counter')?.textContent === '1 / 1');
+    assert.equal(await focusCounter(), '1 / 1');
+    assert.equal(await focusDialog.locator('.focus-note').isVisible(), true);
+    assert.equal(await focusDialog.locator('.focus-note').innerText(), 'Hors de la page chargée');
+    assert.equal(await focusDialog.getByRole('button', { name: 'Artefact précédent', exact: true }).isDisabled(), true);
+    assert.equal(await focusDialog.getByRole('button', { name: 'Artefact suivant', exact: true }).isDisabled(), true);
+    assert.equal(await focusDialog.getByRole('slider', { name: 'Naviguer entre les artefacts' }).isDisabled(), true);
+    await focus.keyboard.press('Escape');
+    await crossDetail.getByRole('heading', { name: 'Autre carte', exact: true }).waitFor();
+    await focus.keyboard.press('Escape');
+    await focusFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+
+    const focusCalls = await focus.evaluate(() => (window as any).calls);
+    for (const forbidden of ['prompt', 'send', 'compose', 'attach']) assert.equal(focusCalls.includes(forbidden), false);
+    assert.deepEqual(focusErrors, []);
+  } finally { await focus.close(); }
+
   // Anchored annotations: real selection, marks, edit, reference, reopen, persistence, refusal to send.
   const notes = await browser.newPage({ viewport: { width: 1180, height: 800 } });
   const notesErrors: string[] = [];
@@ -906,6 +1052,8 @@ try {
     const openViewerFromCard = async () => {
       await notesGuest.locator('.artifact').filter({ has: notesGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
       await notesDialog.waitFor();
+      // The annotation suite exercises the full manager; the focused drawer has its own coverage.
+      await notesDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
       await notesInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
     };
 
@@ -1173,8 +1321,14 @@ try {
     assert(await pins.evaluate(() => Boolean((window as any).storage['annotation:keep'])));
 
     // Pin from the viewer, then refresh the pinned source on demand.
-    await pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
     const pinDialog = pinGuest.locator('.viewer-dialog');
+    const openPinLibrary = async (trigger: any) => {
+      await trigger.click();
+      await pinDialog.waitFor();
+      await pinDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+      await pinFrame.waitForFunction(() => !document.querySelector('.viewer-list')!.hasAttribute('hidden'));
+    };
+    await openPinLibrary(pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }));
     await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
     const inner = pinGuest.frameLocator('.viewer-preview .page-frame');
     await inner.locator('#version').waitFor();
@@ -1274,7 +1428,7 @@ try {
     await pinGuest.getByRole('checkbox', { name: 'Rafraîchissement périodique des épingles' }).uncheck();
     await pins.waitForFunction(() => (window as any).storage['pin-refresh']?.periodic === false);
     await pinGuest.getByRole('button', { name: 'Fermer', exact: true }).click();
-    await pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
+    await openPinLibrary(pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }));
     await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
     const reopened = pinGuest.frameLocator('.viewer-preview .page-frame');
     await reopened.locator('#version').filter({ hasText: 'v5' }).waitFor();
@@ -1324,7 +1478,7 @@ try {
     await pinFrame.waitForFunction(() => document.querySelectorAll('.pinned-item').length === 2);
     const pathPin = (await storedPins()).find(pin => pin.resourceKey?.kind === 'path');
     assert.deepEqual(pathPin.resourceKey, { kind: 'path', value: '/fixture2/budget.csv', scope: 'all' });
-    await olderBudget.getByRole('button', { name: 'Plein écran', exact: true }).click();
+    await openPinLibrary(olderBudget.getByRole('button', { name: 'Plein écran', exact: true }));
     await pinFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Budget.csv');
     await pinDialog.getByRole('group', { name: 'Portée du visualiseur' }).getByRole('button', { name: 'Tout', exact: true }).click();
     await pinDialog.getByRole('button', { name: 'Plus récent', exact: true }).click();
@@ -1399,6 +1553,105 @@ try {
     assert(await pins.evaluate(() => Boolean((window as any).storage['annotation:keep'])));
     assert.deepEqual(pinErrors, []);
   } finally { await pins.close(); }
+  // Panel-only compact pinned preview: one mini render, chip selection, refresh, maximize, unpin and reload.
+  const miniPage = await browser.newPage({ viewport: { width: 1180, height: 800 } });
+  const miniErrors: string[] = [];
+  try {
+    miniPage.on('pageerror', (error: Error) => miniErrors.push(error.message));
+    await miniPage.addInitScript(() => { (window as any).viewerMode = true; (window as any).surface = 'panel'; });
+    await miniPage.clock.install();
+    await miniPage.goto(server.url.href);
+    const miniGuest = miniPage.frameLocator('#guest');
+    await miniGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    let miniFrame = miniPage.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    const miniCards = (count: number) => miniFrame.waitForFunction((n: number) => document.querySelectorAll('.artifact').length === n, count);
+    const miniTitle = () => miniGuest.locator('.mini-title').innerText();
+    const miniFrames = () => miniFrame.evaluate(() => ({ mini: document.querySelectorAll('.mini-frame').length, thumbs: document.querySelectorAll('.thumbnail-frame').length, total: document.querySelectorAll('.thumbnail-frame, .mini-frame').length }));
+    const cardPin = (title: string) => miniGuest.locator('.artifact').filter({ has: miniGuest.getByRole('button', { name: 'Ouvrir ' + title, exact: true }) }).first().locator('.pin-toggle');
+    await miniCards(5);
+    assert.equal(await miniGuest.locator('.mini').isHidden(), true);
+
+    // Pinning in the panel opens exactly one compact preview above the list.
+    await cardPin('Carte des services').click();
+    await miniFrame.waitForFunction(() => document.querySelector('.mini .mini-frame') !== null);
+    assert.equal(await miniGuest.locator('.mini').isVisible(), true);
+    assert.equal(await miniTitle(), 'Carte des services');
+    assert.equal(await miniGuest.locator('.mini .pin-toggle').getAttribute('aria-pressed'), 'true');
+    const firstFrames = await miniFrames();
+    assert.equal(firstFrames.mini, 1);
+    assert(firstFrames.thumbs <= 5);
+    assert(firstFrames.total <= 6);
+    // Gallery-only body padding reaches every real preview frame without horizontal overflow.
+    const previewPadding = async (selector: string) => miniGuest.frameLocator(selector).first().locator('body').evaluate(node => ({ padding: getComputedStyle(node).paddingTop, root: getComputedStyle(node.ownerDocument.documentElement).fontSize, overflow: node.ownerDocument.documentElement.scrollWidth <= node.ownerDocument.documentElement.clientWidth }));
+    await miniFrame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length > 0);
+    assert.deepEqual(await previewPadding('.thumbnail-frame'), { padding: '14px', root: '14px', overflow: true });
+    assert.deepEqual(await previewPadding('.mini-frame'), { padding: '14px', root: '14px', overflow: true });
+    await miniPage.screenshot({ path: join(output, 'panel-mini.png') });
+
+    // A second pin selects its own mini preview; a chip switches back without forcing full screen.
+    await miniGuest.locator('.artifact').filter({ has: miniGuest.getByRole('button', { name: /^Ouvrir Rapport_/ }) }).locator('.pin-toggle').click();
+    await miniFrame.waitForFunction(() => document.querySelector('.mini-title')?.textContent?.startsWith('Rapport_'));
+    assert.equal(await miniGuest.locator('.viewer-dialog').count(), 0);
+    await miniGuest.locator('.pinned-item').filter({ hasText: 'Carte des services' }).locator('.pinned-open').click();
+    await miniFrame.waitForFunction(() => document.querySelector('.mini-title')?.textContent === 'Carte des services');
+    assert.equal(await miniGuest.locator('.pinned-item').filter({ hasText: 'Carte des services' }).locator('.pinned-open').getAttribute('aria-pressed'), 'true');
+    assert.equal(await miniGuest.locator('.viewer-dialog').count(), 0);
+
+    // Explicit refresh re-reads the pinned source through the existing display path.
+    await miniPage.evaluate(() => { (window as any).sourceVersion = 2; });
+    await miniGuest.locator('.mini').getByRole('button', { name: 'Rafraîchir la source', exact: true }).click();
+    await miniGuest.frameLocator('.mini-frame').locator('#version').filter({ hasText: 'v2' }).waitFor();
+    assert.match(await miniGuest.locator('.mini-status').innerText(), /^Dernier rafraîchissement · \d{2}:\d{2}$/);
+
+    // Maximize opens the existing immersive viewer and closing it keeps the mini preview.
+    await miniGuest.locator('.mini').getByRole('button', { name: 'Plein écran', exact: true }).click();
+    await miniFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+    assert.equal(await miniGuest.locator('.viewer-dialog').count(), 1);
+    await miniPage.keyboard.press('Escape');
+    await miniFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    assert.equal(await miniGuest.locator('.mini').isVisible(), true);
+
+    // Unpinning the selected artifact hides the preview; the other pin stays listed.
+    await miniGuest.locator('.mini .pin-toggle').click();
+    await miniFrame.waitForFunction(() => document.querySelector('.mini')!.hasAttribute('hidden'));
+    assert.equal(await miniGuest.locator('.pinned-item').count(), 1);
+
+    // A panel reload selects the first valid pin and restores one mini preview.
+    await miniPage.locator('#guest').evaluate((node: HTMLIFrameElement) => { node.src = node.src; });
+    await miniGuest.locator('.artifact').first().waitFor();
+    miniFrame = miniPage.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await miniFrame.waitForFunction(() => document.querySelector('.mini-title')?.textContent?.startsWith('Rapport_'));
+    assert.equal(await miniGuest.locator('.mini').isVisible(), true);
+    // The first valid pin is a document here: its mini preview is bounded text, not a frame.
+    assert.equal(await miniGuest.locator('.mini-preview .document-text').count(), 1);
+    const reloadedFrames = await miniFrames();
+    assert(reloadedFrames.thumbs <= 5);
+    assert(reloadedFrames.total <= 6);
+
+    // 360px: the bounded preview fits without horizontal overflow.
+    await cardPin('Carte des services').click();
+    await miniFrame.waitForFunction(() => document.querySelector('.mini-title')?.textContent === 'Carte des services');
+    await miniPage.setViewportSize({ width: 360, height: 800 });
+    await miniFrame.waitForFunction(() => document.querySelector('.mini .mini-frame') !== null);
+    assert.equal(await miniFrame.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    const previewBox = (await miniGuest.locator('.mini-preview').boundingBox())!;
+    const frameBox = (await miniGuest.locator('.mini-frame').boundingBox())!;
+    assert(previewBox.width <= 360);
+    assert(frameBox.width <= previewBox.width + 1);
+    assert(previewBox.height >= 200 && previewBox.height <= 260);
+    // At 360px the immersive viewer frame takes the narrower padding and still does not overflow.
+    await miniGuest.locator('.mini').getByRole('button', { name: 'Plein écran', exact: true }).click();
+    await miniFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+    await miniGuest.frameLocator('.viewer-preview .page-frame').locator('#version').waitFor();
+    assert.deepEqual(await previewPadding('.viewer-preview .page-frame'), { padding: '10.5px', root: '14px', overflow: true });
+    await miniPage.keyboard.press('Escape');
+    await miniFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+
+    // No pin, chip, refresh or maximize action sent anything to the model.
+    const miniCalls = await miniPage.evaluate(() => (window as any).calls);
+    for (const forbidden of ['prompt', 'send', 'compose', 'attach']) assert.equal(miniCalls.includes(forbidden), false);
+    assert.deepEqual(miniErrors, []);
+  } finally { await miniPage.close(); }
   // Combined contract: pinned refresh and anchored annotations on the same viewer.
   const both = await browser.newPage({ viewport: { width: 1180, height: 800 } });
   const bothErrors: string[] = [];
@@ -1422,6 +1675,7 @@ try {
 
     await bothGuest.locator('.artifact').filter({ has: bothGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
     await bothDialog.waitFor();
+    await bothDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
     await bothInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
     await bothPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).waitFor();
 
@@ -1507,7 +1761,7 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, focused reader with single-frame preview, slider/keyboard navigation, annotation drawer and explicit Library switch, library latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, panel-only pinned mini preview with chip selection, refresh, maximize, unpin, reload persistence, five-thumbnail frame budget and 360px fit, gallery preview body padding at desktop and narrow without overflow, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);

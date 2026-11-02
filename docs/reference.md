@@ -40,12 +40,28 @@ late replies and makes no new requests. Closure also releases URLs. These bounds
 do not cap decoded image memory or total RAM. **Project icons** is enabled by default
 and saved in the existing native preferences; icons never enter storage or the index.
 
-### Full-screen viewer and latest versions
+### Focused reader, Library and latest versions
+
+**Full screen** opens the focused reader: the artifact render alone, with the
+gallery body padding, a close control, the direct add/copy/download/pin actions,
+and previous/next plus an `n / total` position slider for the already loaded page.
+Arrow keys also move between artifacts while the reader chrome has focus. The
+focused reader hides the resource list, latest/type/scope toolbar, pagination and
+provenance, keeps exactly one preview frame, and never preloads another artifact.
+Its **Annotations** toggle opens the existing annotations UI as a compact drawer.
+
+**Library** is the resource manager: latest toggle, type and scope filters,
+resource list, pagination, pins and annotations. It is reachable from the detail
+view and from the focused reader; **Reader** returns to the focused mode on the
+same artifact. Switching modes does not reload the preview. The focused reader
+navigates only the rows already loaded in `viewerRows`; it does not request the
+remaining pages. The Library keeps the full pagination.
 
 The viewer promotes the existing detail dialog to the full panel and opens from a
-card or the detail view. Closing it restores the card menu trigger or the detail
-view and its focus. It reuses the same sandboxed preview, two concurrent source
-reads and one active preview; thumbnails unload while it is open.
+card, the detail view or the pinned strip. Closing it restores the card menu
+trigger or the detail view and its focus. It reuses the same sandboxed preview,
+two concurrent source reads and one active preview in the viewer; thumbnails
+unload while it is open.
 
 Opening resolves the latest resource through the existing
 `GET /index?...&latest=1` parameter, validated as `0` or `1`. File-backed rows
@@ -71,8 +87,9 @@ an explicit refusal instead of silent eviction, and the pinned strip resolves ea
 artifact through `/item`. Periodic refresh is a local preference under
 `pin-refresh`; it defaults on.
 
-A pinned artifact refreshes at open, on demand and every 60 seconds while the
-viewer is visible, through the existing `/preview` and `/index` reads and the
+A pinned artifact refreshes at open, on demand from **Refresh source** in the
+Library, and every 60 seconds while the viewer is visible, through the existing
+`/preview` and `/index` reads and the
 existing display path, so a frame-load hook runs on every replacement. Refresh is
 suspended while the panel is hidden, while the preference is off and while an
 element marked `data-annotation-editor="true"` is open. For an iframe page, scroll is
@@ -82,6 +99,15 @@ A bridge failure degrades to no scroll restore. The frame is replaced by one
 `srcdoc` assignment. A failed read leaves the previous frame and an explicit
 unavailable notice; nothing is substituted. No pin or refresh action sends a
 message or writes outside this instance.
+
+On the panel surface only, the pinned strip also selects one compact preview above
+the list. It reuses the same `/preview`, `/index`, sandbox and `display` path, and
+adds at most one frame; while it is shown, the thumbnail budget drops from six to
+five so the total stays at six. It reloads on selection, on **Refresh source**, on
+panel reopen and when the panel becomes visible again, and it has no timer or
+periodic refresh of its own. Unpinning the shown artifact hides it; a reload
+selects the first pin whose source still resolves. The page surface keeps the
+strip without this preview.
 
 ## Reusing an artifact
 

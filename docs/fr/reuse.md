@@ -18,6 +18,23 @@ Les anciennes réponses interactives restent lisibles, mais une demande expirée
 ne peut pas être soumise à nouveau. La source est relue à l’ouverture : une
 suppression ou un déplacement peut rendre l’aperçu indisponible.
 
+## Lecteur focalisé et Bibliothèque
+
+**Plein écran** ouvre le lecteur focalisé : l’artefact seul, avec son espacement
+intérieur, un contrôle de fermeture, les actions directes
+ajouter/copier/télécharger/épingler, et précédent/suivant plus un curseur
+`n / total` pour la page chargée. Les flèches déplacent aussi entre les artefacts.
+**Annotations** ouvre l’interface existante en tiroir compact. Le lecteur focalisé
+n’affiche qu’un seul cadre et ne précharge jamais un autre artefact.
+
+**Bibliothèque** ouvre le gestionnaire de ressources sur le même artefact :
+filtres de dernière version, liste, pagination, épingles et annotations. Il
+s’ouvre depuis la vue détaillée et depuis le lecteur focalisé ; **Lecture** revient
+au mode focalisé. Le lecteur focalisé ne parcourt que la page chargée ; la
+Bibliothèque garde la pagination complète.
+
+![Lecteur focalisé montrant l’artefact seul](../assets/host-reader.png)
+
 ## Copier ou télécharger
 
 Utilise **Copier** directement sur une carte, ou dans la vue détaillée et le
