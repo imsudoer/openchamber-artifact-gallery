@@ -62,6 +62,15 @@ artefact en vue sous une identité locale attribuée à l’épinglage. Les arte
 des filtres en cours, et l’épingle survit au rechargement du panneau. Désépingler
 ne retire que l’épingle.
 
+Dans le panneau latéral, la bande des épinglés pilote aussi un aperçu compact
+au-dessus de la liste. Choisis une puce pour y afficher cet artefact ;
+**Rafraîchir la source** le relit, **Plein écran** ouvre le visualiseur, et
+désépingler l’artefact affiché masque l’aperçu. L’aperçu se recharge à la
+réouverture du panneau et quand il redevient visible. Il n’a pas de
+rafraîchissement périodique propre, et tant qu’il est affiché, cinq vignettes au
+plus restent actives. La page complète garde la bande des épinglés sans cet
+aperçu.
+
 Une ressource épinglée relit sa source à l’ouverture et quand tu choisis
 **Rafraîchir la source** dans le visualiseur ; tant que le visualiseur est visible,
 elle se rafraîchit aussi toutes les 60 secondes. Le rafraîchissement périodique est

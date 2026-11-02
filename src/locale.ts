@@ -122,7 +122,7 @@ const english: Record<string, string> = {
   'Ajout impossible : le brouillon a refusé la référence.': 'Add failed: the draft refused the reference.',
   'Limite de {count} annotations atteinte : supprime une annotation avant d’en ajouter une.': 'Limit of {count} annotations reached: delete one before adding another.',
   'Épingler {title}': 'Pin {title}', 'Désépingler {title}': 'Unpin {title}', 'Épinglés': 'Pinned',
-  'Ressources épinglées': 'Pinned resources', 'Épinglé · {date}': 'Pinned · {date}',
+  'Ressources épinglées': 'Pinned resources', 'Aperçu épinglé': 'Pinned preview', 'Épinglé · {date}': 'Pinned · {date}',
   'Artefact épinglé.': 'Artifact pinned.', 'Épingle retirée.': 'Pin removed.', 'Source indisponible': 'Source unavailable',
   'Limite de 200 épingles atteinte. Désépingle une ressource avant d’en ajouter une autre.': 'Limit of 200 pins reached. Unpin a resource before adding another.',
   'Rafraîchir la source': 'Refresh source', 'Rafraîchissement…': 'Refreshing…',

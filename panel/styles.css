@@ -104,6 +104,20 @@ h1,h2,p{margin:0}h1,h2{font-size:var(--text-ui-header);font-weight:500}h1{flex:1
 .pinned-title{font-size:var(--text-ui-label);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pinned-meta{font-size:var(--text-micro);color:var(--oc-muted)}
 .pin-toggle[aria-pressed=true]{background:var(--oc-selection);color:var(--oc-selection-fg)}
+/* Panel-only compact preview: one bounded frame beside the pinned strip, never a second viewer. */
+.mini{margin:0 0 1.25rem;padding-bottom:.75rem;border-bottom:1px solid var(--oc-border)}
+.mini[hidden]{display:none}
+.mini-head{display:flex;align-items:flex-start;gap:.5rem;margin-bottom:.5rem}
+.mini-title{flex:1;min-width:0;font-size:var(--text-ui-label);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini-actions{display:flex;align-items:center;gap:.125rem;flex-shrink:0}
+.mini-preview{position:relative;height:15rem;overflow:hidden;border-radius:var(--gallery-radius);background:var(--oc-elevated);display:flex;align-items:center;justify-content:center}
+.mini-preview img{display:block;max-width:100%;max-height:100%;object-fit:contain}
+.mini-preview .document-text{width:100%;height:100%;overflow:auto;margin:0;padding:.75rem}
+.mini-frame{position:absolute;top:0;left:50%;width:720px;height:440px;border:0;transform-origin:top center;background:var(--oc-bg);pointer-events:none}
+.mini-status{margin-top:.375rem;font-size:var(--text-micro);line-height:1.5;color:var(--oc-muted);overflow-wrap:anywhere}
+.mini-status:empty{display:none}
+.mini-status[data-tone=error]{color:var(--oc-error-text)}
+@media(max-width:700px){.mini-preview{height:14rem}}
 .viewer-refresh-status{flex-basis:100%;font-size:var(--text-meta);color:var(--oc-muted)}
 .viewer-refresh-status:empty{display:none}
 .viewer-refresh-status[data-tone=error]{color:var(--oc-error-text)}

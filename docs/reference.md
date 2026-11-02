@@ -45,7 +45,7 @@ and saved in the existing native preferences; icons never enter storage or the i
 The viewer promotes the existing detail dialog to the full panel and opens from a
 card or the detail view. Closing it restores the card menu trigger or the detail
 view and its focus. It reuses the same sandboxed preview, two concurrent source
-reads and one active preview; thumbnails unload while it is open.
+reads and one active preview in the viewer; thumbnails unload while it is open.
 
 Opening resolves the latest resource through the existing
 `GET /index?...&latest=1` parameter, validated as `0` or `1`. File-backed rows
@@ -82,6 +82,15 @@ A bridge failure degrades to no scroll restore. The frame is replaced by one
 `srcdoc` assignment. A failed read leaves the previous frame and an explicit
 unavailable notice; nothing is substituted. No pin or refresh action sends a
 message or writes outside this instance.
+
+On the panel surface only, the pinned strip also selects one compact preview above
+the list. It reuses the same `/preview`, `/index`, sandbox and `display` path, and
+adds at most one frame; while it is shown, the thumbnail budget drops from six to
+five so the total stays at six. It reloads on selection, on **Refresh source**, on
+panel reopen and when the panel becomes visible again, and it has no timer or
+periodic refresh of its own. Unpinning the shown artifact hides it; a reload
+selects the first pin whose source still resolves. The page surface keeps the
+strip without this preview.
 
 ## Reusing an artifact
 

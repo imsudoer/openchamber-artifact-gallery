@@ -51,7 +51,7 @@ const shell = `<!doctype html><style>html,body{margin:0;height:100%;background:#
 const frame=document.getElementById('guest');window.calls=[];window.payloads=[];window.storage={};window.copyOversize=false;window.clipboardFault=false;window.sourceVersion=1;window.previewMissing=false;window.hiddenId=null;window.previewDelay=0;Object.defineProperty(window,'preferences',{get(){return window.storage.preferences??null},set(v){window.storage.preferences=v}});window.activeSession={id:'ses_demo',title:'Fixture',busy:false};window.activeDirectory='/fixture';
 window.switchSession=function(id,directory){window.activeSession=id?{id,title:id,busy:false}:null;window.activeDirectory=directory;frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'directory',payload:{directory}},'*');frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'session',payload:{session:window.activeSession}},'*')};
 window.theme=function(light=false){const bg=light?'#fafafa':'#171717',fg=light?'#222222':'#dedede';return {mode:light?'light':'dark',tokens:{background:bg,elevated:light?'#eeeeee':'#242424',foreground:fg,elevatedForeground:fg,muted:light?'#666666':'#aaaaaa',mutedSurface:bg,subtle:bg,border:light?'#dddddd':'#444444',hover:light?'#dddddd':'#333333',active:'#555555',selection:light?'#e2e4ee':'#333345',selectionForeground:fg,focus:'#91a1ff',primary:'#91a1ff',primaryForeground:bg,primaryText:'#91a1ff',success:'#70d58b',warning:'#edca72',error:'#dd7777',info:'#91a1ff',successText:'#70d58b',warningText:'#edca72',errorText:'#dd7777',infoText:'#91a1ff',font:'"Geist Sans", sans-serif',mono:'monospace',radius:'9px'}}};
-window.locale='fr';window.ready=function(light=false,overrides={}){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'ready',payload:{theme:{...theme(light),tokens:{...theme(light).tokens,...overrides}},locale:window.locale,directory:window.activeDirectory,session:window.activeSession,surface:'page',connection:{connected:false,account:null},settings:{},item:null}},'*')};
+window.locale='fr';window.ready=function(light=false,overrides={}){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'ready',payload:{theme:{...theme(light),tokens:{...theme(light).tokens,...overrides}},locale:window.locale,directory:window.activeDirectory,session:window.activeSession,surface:window.surface??'page',connection:{connected:false,account:null},settings:{},item:null}},'*')};
 window.addEventListener('message',e=>{const m=e.data;if(e.source!==frame.contentWindow||m.channel!=='openchamber.sdk'||m.type!=='storage')return;const fail=window.storageFault==='preferences'?m.payload.key==='preferences':window.storageFault==='cache'&&m.payload.key!=='preferences';if(!fail)return;e.stopImmediatePropagation();window.payloads.push({type:m.type,payload:m.payload,failed:true});frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Fixture storage failure'},'*')},true);
 window.addEventListener('message',async e=>{if(e.source!==frame.contentWindow)return;const m=e.data;if(m.channel!=='openchamber.sdk')return;if(m.type==='hello'){ready();return}window.calls.push(m.type);window.payloads.push({type:m.type,payload:m.payload,target:window.activeSession?.id});let payload={};if(m.type==='workspace-read')payload={kind:'projects',state:'ready',projects:${JSON.stringify(projects)}};else if(m.type==='storage'){const {op,key,value}=m.payload;if(op==='set')window.storage[key]=value;if(op==='delete')delete window.storage[key];payload=op==='get'?{storage:true,op,found:key in window.storage,...(key in window.storage?{value:window.storage[key]}:{})}:op==='keys'?{storage:true,op,keys:Object.keys(window.storage)}:{storage:true,op}}else if(m.type==='service-request'){const r=await fetch('/fixture-service',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...m.payload,flags:{copyOversize:window.copyOversize,viewer:window.viewerMode,sourceVersion:window.sourceVersion,previewMissing:window.previewMissing,hiddenId:window.hiddenId,previewDelay:window.previewDelay}})});payload=await r.json()}if(m.type==='clipboard-write'&&window.clipboardFault){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Clipboard denied'},'*');return}frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:true,payload},'*')});</script>`;
 const iconModule = await Bun.build({ entrypoints: [join(root, 'src/project-icons.ts')], target: 'browser' });
@@ -132,6 +132,8 @@ try {
   const frame = page.frames().find((frame: any) => frame.url().includes('/panel/'))!;
   const cards = async (count: number) => { await frame.waitForFunction((n: number) => document.querySelectorAll('.artifact').length === n, count); };
   await cards(3);
+  // The compact pinned preview is a panel-only surface; the full page never grows that section.
+  assert.equal(await guest.locator('.mini').count(), 0);
   await guest.locator('.explorer .space-icon img').waitFor();
   assert.equal(await guest.getByRole('button', { name: 'Explorer Maison', exact: true }).locator('.space-icon').innerText(), 'M');
   const iconCalls = () => page.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'service-request' && p.payload.path.startsWith('/project-icon?')).map((p: any) => p.payload.path));
@@ -1399,6 +1401,93 @@ try {
     assert(await pins.evaluate(() => Boolean((window as any).storage['annotation:keep'])));
     assert.deepEqual(pinErrors, []);
   } finally { await pins.close(); }
+  // Panel-only compact pinned preview: one mini render, chip selection, refresh, maximize, unpin and reload.
+  const miniPage = await browser.newPage({ viewport: { width: 1180, height: 800 } });
+  const miniErrors: string[] = [];
+  try {
+    miniPage.on('pageerror', (error: Error) => miniErrors.push(error.message));
+    await miniPage.addInitScript(() => { (window as any).viewerMode = true; (window as any).surface = 'panel'; });
+    await miniPage.clock.install();
+    await miniPage.goto(server.url.href);
+    const miniGuest = miniPage.frameLocator('#guest');
+    await miniGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).waitFor();
+    let miniFrame = miniPage.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    const miniCards = (count: number) => miniFrame.waitForFunction((n: number) => document.querySelectorAll('.artifact').length === n, count);
+    const miniTitle = () => miniGuest.locator('.mini-title').innerText();
+    const miniFrames = () => miniFrame.evaluate(() => ({ mini: document.querySelectorAll('.mini-frame').length, thumbs: document.querySelectorAll('.thumbnail-frame').length, total: document.querySelectorAll('.thumbnail-frame, .mini-frame').length }));
+    const cardPin = (title: string) => miniGuest.locator('.artifact').filter({ has: miniGuest.getByRole('button', { name: 'Ouvrir ' + title, exact: true }) }).first().locator('.pin-toggle');
+    await miniCards(5);
+    assert.equal(await miniGuest.locator('.mini').isHidden(), true);
+
+    // Pinning in the panel opens exactly one compact preview above the list.
+    await cardPin('Carte des services').click();
+    await miniFrame.waitForFunction(() => document.querySelector('.mini .mini-frame') !== null);
+    assert.equal(await miniGuest.locator('.mini').isVisible(), true);
+    assert.equal(await miniTitle(), 'Carte des services');
+    assert.equal(await miniGuest.locator('.mini .pin-toggle').getAttribute('aria-pressed'), 'true');
+    const firstFrames = await miniFrames();
+    assert.equal(firstFrames.mini, 1);
+    assert(firstFrames.thumbs <= 5);
+    assert(firstFrames.total <= 6);
+    await miniPage.screenshot({ path: join(output, 'panel-mini.png') });
+
+    // A second pin selects its own mini preview; a chip switches back without forcing full screen.
+    await miniGuest.locator('.artifact').filter({ has: miniGuest.getByRole('button', { name: /^Ouvrir Rapport_/ }) }).locator('.pin-toggle').click();
+    await miniFrame.waitForFunction(() => document.querySelector('.mini-title')?.textContent?.startsWith('Rapport_'));
+    assert.equal(await miniGuest.locator('.viewer-dialog').count(), 0);
+    await miniGuest.locator('.pinned-item').filter({ hasText: 'Carte des services' }).locator('.pinned-open').click();
+    await miniFrame.waitForFunction(() => document.querySelector('.mini-title')?.textContent === 'Carte des services');
+    assert.equal(await miniGuest.locator('.pinned-item').filter({ hasText: 'Carte des services' }).locator('.pinned-open').getAttribute('aria-pressed'), 'true');
+    assert.equal(await miniGuest.locator('.viewer-dialog').count(), 0);
+
+    // Explicit refresh re-reads the pinned source through the existing display path.
+    await miniPage.evaluate(() => { (window as any).sourceVersion = 2; });
+    await miniGuest.locator('.mini').getByRole('button', { name: 'Rafraîchir la source', exact: true }).click();
+    await miniGuest.frameLocator('.mini-frame').locator('#version').filter({ hasText: 'v2' }).waitFor();
+    assert.match(await miniGuest.locator('.mini-status').innerText(), /^Dernier rafraîchissement · \d{2}:\d{2}$/);
+
+    // Maximize opens the existing immersive viewer and closing it keeps the mini preview.
+    await miniGuest.locator('.mini').getByRole('button', { name: 'Plein écran', exact: true }).click();
+    await miniFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
+    assert.equal(await miniGuest.locator('.viewer-dialog').count(), 1);
+    await miniPage.keyboard.press('Escape');
+    await miniFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+    assert.equal(await miniGuest.locator('.mini').isVisible(), true);
+
+    // Unpinning the selected artifact hides the preview; the other pin stays listed.
+    await miniGuest.locator('.mini .pin-toggle').click();
+    await miniFrame.waitForFunction(() => document.querySelector('.mini')!.hasAttribute('hidden'));
+    assert.equal(await miniGuest.locator('.pinned-item').count(), 1);
+
+    // A panel reload selects the first valid pin and restores one mini preview.
+    await miniPage.locator('#guest').evaluate((node: HTMLIFrameElement) => { node.src = node.src; });
+    await miniGuest.locator('.artifact').first().waitFor();
+    miniFrame = miniPage.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await miniFrame.waitForFunction(() => document.querySelector('.mini-title')?.textContent?.startsWith('Rapport_'));
+    assert.equal(await miniGuest.locator('.mini').isVisible(), true);
+    // The first valid pin is a document here: its mini preview is bounded text, not a frame.
+    assert.equal(await miniGuest.locator('.mini-preview .document-text').count(), 1);
+    const reloadedFrames = await miniFrames();
+    assert(reloadedFrames.thumbs <= 5);
+    assert(reloadedFrames.total <= 6);
+
+    // 360px: the bounded preview fits without horizontal overflow.
+    await cardPin('Carte des services').click();
+    await miniFrame.waitForFunction(() => document.querySelector('.mini-title')?.textContent === 'Carte des services');
+    await miniPage.setViewportSize({ width: 360, height: 800 });
+    await miniFrame.waitForFunction(() => document.querySelector('.mini .mini-frame') !== null);
+    assert.equal(await miniFrame.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+    const previewBox = (await miniGuest.locator('.mini-preview').boundingBox())!;
+    const frameBox = (await miniGuest.locator('.mini-frame').boundingBox())!;
+    assert(previewBox.width <= 360);
+    assert(frameBox.width <= previewBox.width + 1);
+    assert(previewBox.height >= 200 && previewBox.height <= 260);
+
+    // No pin, chip, refresh or maximize action sent anything to the model.
+    const miniCalls = await miniPage.evaluate(() => (window as any).calls);
+    for (const forbidden of ['prompt', 'send', 'compose', 'attach']) assert.equal(miniCalls.includes(forbidden), false);
+    assert.deepEqual(miniErrors, []);
+  } finally { await miniPage.close(); }
   // Combined contract: pinned refresh and anchored annotations on the same viewer.
   const both = await browser.newPage({ viewport: { width: 1180, height: 800 } });
   const bothErrors: string[] = [];
@@ -1507,7 +1596,7 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, full-panel viewer, latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, panel-only pinned mini preview with chip selection, refresh, maximize, unpin, reload persistence, five-thumbnail frame budget and 360px fit, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);

@@ -80,6 +80,16 @@ précédent et un avis explicite d’indisponibilité ; rien n’est substitué.
 action d’épingle ou de rafraîchissement n’envoie de message ni n’écrit hors de
 cette instance.
 
+Sur la surface panneau uniquement, la bande des épinglés sélectionne aussi un
+aperçu compact au-dessus de la liste. Il réutilise les lectures `/preview` et
+`/index`, le bac isolé et le chemin `display`, et ajoute au plus un cadre ; tant
+qu’il est affiché, le budget de vignettes passe de six à cinq pour que le total
+reste à six. Il se recharge à la sélection, sur **Rafraîchir la source**, à la
+réouverture du panneau et quand il redevient visible, sans minuterie ni
+rafraîchissement périodique propre. Désépingler l’artefact affiché le masque ; un
+rechargement sélectionne la première épingle dont la source se résout encore. La
+surface page garde la bande sans cet aperçu.
+
 ## Usages courants
 
 - [Retrouver un artefact](browse.md) : portées, filtres et actualisation.

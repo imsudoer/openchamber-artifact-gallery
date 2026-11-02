@@ -58,6 +58,13 @@ under a local identity assigned at pin time. Pinned artifacts stay listed in a
 **Pinned** strip above the gallery, outside the current filters, and the pin
 survives panel reloads. Unpinning removes only the pin.
 
+In the side panel, the pinned strip also drives one compact preview above the
+list. Choose a chip to show that artifact there; **Refresh source** re-reads it,
+**Full screen** opens the viewer, and unpinning the shown artifact hides it. The
+preview reloads when the panel reopens or becomes visible again. It has no
+periodic refresh of its own, and while it is shown at most five thumbnails stay
+active. The full page keeps the pinned strip without this preview.
+
 A pinned artifact re-reads its source when opened and when you choose **Refresh
 source** in the viewer; while the viewer is visible it also refreshes every
 60 seconds. Periodic refresh pauses while the panel is hidden and can be turned
