@@ -94,6 +94,8 @@ const english: Record<string, string> = {
   'Plein écran': 'Full screen', 'Bibliothèque': 'Library', 'Lecture': 'Reader',
   'Artefact précédent': 'Previous artifact', 'Artefact suivant': 'Next artifact',
   'Naviguer entre les artefacts': 'Navigate between artifacts',
+  'Hors de la page chargée': 'Outside the loaded page',
+  'Cet artefact n’appartient pas à la page chargée.': 'This artifact is not part of the loaded page.',
   'Plus récent': 'Newest', 'Portée du visualiseur': 'Viewer scope',
   'Le plus récent par fichier ou titre de page': 'Newest per file or page title',
   'Le plus récent par fichier ou titre de page, dans la portée choisie : les fichiers sont regroupés par même chemin, les pages immuables par titre exact.': 'Newest per file or page title in the selected scope: files group by the same path, immutable pages by exact title.',

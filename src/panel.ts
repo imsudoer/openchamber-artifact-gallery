@@ -43,7 +43,7 @@ let viewerRows: Item[] = [], viewerSelected: Item | null = null, viewerReturn: I
 let viewerPage = 1, viewerPages = 1, viewerTotal = 0, viewerEpoch = 0, viewerSave = Promise.resolve();
 let viewerMode: ViewerMode = 'focus';
 let viewerTitle: HTMLElement, viewerProvenance: HTMLElement, viewerList: HTMLElement, viewerPreview: HTMLElement, viewerActions: HTMLElement, viewerStatus: HTMLElement, viewerActionStatus: HTMLElement, viewerActionError: HTMLElement, viewerPager: HTMLElement;
-let viewerToolbar: HTMLElement, focusBar: HTMLElement, focusPrev: HTMLButtonElement, focusNext: HTMLButtonElement, focusCounter: HTMLElement, focusRange: HTMLInputElement, focusAnnotationsButton: HTMLButtonElement, focusLibraryButton: HTMLButtonElement, readerButton: HTMLButtonElement;
+let viewerToolbar: HTMLElement, focusBar: HTMLElement, focusPrev: HTMLButtonElement, focusNext: HTMLButtonElement, focusCounter: HTMLElement, focusRange: HTMLInputElement, focusNote: HTMLElement, focusAnnotationsButton: HTMLButtonElement, focusLibraryButton: HTMLButtonElement, readerButton: HTMLButtonElement;
 let viewerRefreshButton: HTMLButtonElement, viewerRefreshStatus: HTMLElement, viewerLastRefresh = 0, viewerRefreshing = false, viewerRefreshTimer: ReturnType<typeof setTimeout>;
 let pins: Pin[] = [], pinRows = new Map<string, Item | 'missing'>(), pinRowsLoaded = false, pinRefresh = { periodic: true };
 let miniPin: string | null = null, miniLoadedPin: string | null = null, miniVersion = 0, miniRefreshing = false, miniSuppressed = false, miniLastRefresh = 0;
@@ -972,15 +972,20 @@ function switchViewerMode(mode: ViewerMode) {
 }
 function renderFocusBar() {
   if (!focusBar) return;
-  const index = viewerSelected ? viewerRows.findIndex(row => row.id === viewerSelected!.id) : -1;
-  const total = viewerRows.length, current = index >= 0 ? index + 1 : 0;
+  const index = viewerSelected ? viewerRows.findIndex(row => row.id === viewerSelected.id) : -1;
+  // A cross-session detail can be read outside the loaded page: show it honestly as 1 / 1.
+  const detached = Boolean(viewerSelected) && index < 0;
+  const total = detached ? 1 : viewerRows.length, current = detached ? 1 : index >= 0 ? index + 1 : 0;
   focusCounter.textContent = t('{current} / {total}', { current, total });
-  focusPrev.disabled = index <= 0;
-  focusNext.disabled = index < 0 || index >= total - 1;
+  focusPrev.disabled = detached || index <= 0;
+  focusNext.disabled = detached || index < 0 || index >= total - 1;
   focusRange.max = String(Math.max(1, total));
   focusRange.value = String(Math.max(1, current));
-  focusRange.disabled = total <= 1;
+  focusRange.disabled = detached || total <= 1;
+  focusRange.title = detached ? t('Cet artefact n’appartient pas à la page chargée.') : '';
   focusRange.setAttribute('aria-valuetext', t('{current} / {total}', { current, total }));
+  focusNote.hidden = !detached;
+  focusNote.textContent = detached ? t('Hors de la page chargée') : '';
 }
 function navigateFocus(delta: number) {
   const index = viewerRows.findIndex(row => row.id === viewerSelected?.id);
@@ -1062,12 +1067,13 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   focusRange.min = '1'; focusRange.max = '1'; focusRange.value = '1'; focusRange.step = '1';
   focusRange.setAttribute('aria-label', t('Naviguer entre les artefacts'));
   focusRange.oninput = () => { const row = viewerRows[Number(focusRange.value) - 1]; if (row && row.id !== viewerSelected?.id) void selectViewer(row); };
+  focusNote = el('span', 'focus-note'); focusNote.hidden = true;
   focusAnnotationsButton = button(t('Annotations'), toggleFocusAnnotations, 'plain-button focus-annotations');
   focusAnnotationsButton.setAttribute('aria-pressed', 'false');
   focusLibraryButton = button('', () => switchViewerMode('library'), 'plain-button focus-library');
   focusLibraryButton.append(icon('folder'), el('span', '', t('Bibliothèque')));
   focusLibraryButton.title = t('Bibliothèque');
-  focusBar.append(focusPrev, focusCounter, focusNext, focusRange, focusAnnotationsButton, focusLibraryButton);
+  focusBar.append(focusPrev, focusCounter, focusNext, focusRange, focusNote, focusAnnotationsButton, focusLibraryButton);
 
   viewerToolbar = el('div', 'viewer-toolbar');
   const latestWrap = el('div', 'viewer-latest-wrap');

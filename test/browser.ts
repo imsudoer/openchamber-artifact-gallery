@@ -1001,6 +1001,27 @@ try {
     await focus.keyboard.press('Escape');
     await focusFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
 
+    // A cross-session detail is outside the loaded page: 1 / 1, disabled navigation and a clear reason.
+    await focusGuest.getByRole('button', { name: 'Tout', exact: true }).click();
+    await focusGuest.getByRole('button', { name: 'Ouvrir Autre carte', exact: true }).waitFor();
+    await focusGuest.getByRole('button', { name: 'Ouvrir Autre carte', exact: true }).click();
+    const crossDetail = focusGuest.locator('.preview-dialog');
+    await crossDetail.getByRole('heading', { name: 'Autre carte', exact: true }).waitFor();
+    await crossDetail.getByRole('button', { name: 'Plein écran', exact: true }).click();
+    await focusDialog.waitFor();
+    await focusFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Autre carte');
+    await focusFrame.waitForFunction(() => document.querySelector('.focus-counter')?.textContent === '1 / 1');
+    assert.equal(await focusCounter(), '1 / 1');
+    assert.equal(await focusDialog.locator('.focus-note').isVisible(), true);
+    assert.equal(await focusDialog.locator('.focus-note').innerText(), 'Hors de la page chargée');
+    assert.equal(await focusDialog.getByRole('button', { name: 'Artefact précédent', exact: true }).isDisabled(), true);
+    assert.equal(await focusDialog.getByRole('button', { name: 'Artefact suivant', exact: true }).isDisabled(), true);
+    assert.equal(await focusDialog.getByRole('slider', { name: 'Naviguer entre les artefacts' }).isDisabled(), true);
+    await focus.keyboard.press('Escape');
+    await crossDetail.getByRole('heading', { name: 'Autre carte', exact: true }).waitFor();
+    await focus.keyboard.press('Escape');
+    await focusFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
+
     const focusCalls = await focus.evaluate(() => (window as any).calls);
     for (const forbidden of ['prompt', 'send', 'compose', 'attach']) assert.equal(focusCalls.includes(forbidden), false);
     assert.deepEqual(focusErrors, []);

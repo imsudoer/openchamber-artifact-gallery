@@ -98,6 +98,8 @@ h1,h2,p{margin:0}h1,h2{font-size:var(--text-ui-header);font-weight:500}h1{flex:1
 .focus-nav{font-size:1.25rem;line-height:1;padding:.1875rem .5rem}
 .focus-counter{font-size:var(--text-meta);color:var(--oc-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .focus-range{flex:1 1 8rem;min-width:6rem;max-width:24rem;accent-color:var(--oc-primary)}
+.focus-note{flex:1 1 100%;font-size:var(--text-micro);color:var(--oc-muted);overflow-wrap:anywhere}
+.focus-note[hidden]{display:none}
 .focus-annotations[aria-pressed=true]{background:var(--oc-selection);color:var(--oc-selection-fg)}
 .focus-library,.viewer-reader{display:inline-flex;align-items:center;gap:.375rem}
 .viewer-reader{color:var(--oc-muted)}
