@@ -12,6 +12,9 @@ images, captures and deliverables. It lives inside the app, as a page or side pa
 3. Start with **Session**, or select **All** to see results from other spaces.
 4. Open an artifact, then choose **Add to message** to put a reference in your draft.
 
+The **Artifact Gallery** section in Work Status shows your most recent pin in a
+compact live preview; **Open** reaches the full gallery or reader.
+
 The gallery does not send a message. The draft stays in your active conversation,
 even when you browse another project. Click the attached chip to reopen its artifact.
 

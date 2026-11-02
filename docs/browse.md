@@ -26,8 +26,8 @@ No matches? Clear the filters or widen the scope before refreshing.
 ## Focused reader and Library
 
 Choose **Full screen** on a card thumbnail, in the detail view or on a pinned
-preview. The focused reader fills the panel with the artifact alone: its body
-padding, a close control, the direct add/copy/download/pin actions, and
+preview. The focused reader fills the panel with the artifact alone: its adaptive
+preview inset, a close control, the direct add/copy/download/pin actions, and
 previous/next plus an `n / total` slider for the page already loaded. Arrow keys
 also move between artifacts. It keeps the preview sandbox and loading bounds,
 shows one preview frame, never preloads another artifact, and closes back to the
@@ -76,6 +76,12 @@ list. Choose a chip to show that artifact there; **Refresh source** re-reads it,
 it. The preview reloads when the panel reopens or becomes visible again. It has no
 periodic refresh of its own, and while it is shown at most five thumbnails stay
 active. The full page keeps the pinned strip without this preview.
+
+The same most recent pin feeds the **Artifact Gallery** section in Work Status.
+It shows one compact live preview, with **Open** to reach the full gallery or
+reader. The section reads only the pins and the pinned source: it does not scan
+sessions, restore the index cache or run gallery timers. With no pin it shows a
+short empty state and the same **Open** action.
 
 A pinned artifact re-reads its source when opened and when you choose **Refresh
 source** in the Library; while the viewer is visible it also refreshes every

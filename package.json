@@ -23,6 +23,12 @@
         "icon": "image",
         "entry": "panel/index.html"
       },
+      "statusSection": {
+        "entry": "panel/index.html",
+        "title": "Artifact Gallery",
+        "height": 260,
+        "defaultExpanded": true
+      },
       "page": true,
       "capabilities": ["sessions"],
       "service": {

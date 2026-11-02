@@ -48,6 +48,9 @@ let viewerRefreshButton: HTMLButtonElement, viewerRefreshStatus: HTMLElement, vi
 let pins: Pin[] = [], pinRows = new Map<string, Item | 'missing'>(), pinRowsLoaded = false, pinRefresh = { periodic: true };
 let miniPin: string | null = null, miniLoadedPin: string | null = null, miniVersion = 0, miniRefreshing = false, miniSuppressed = false, miniLastRefresh = 0;
 let miniRefreshButton: HTMLButtonElement | null = null;
+// Work Status is a separate lightweight surface: one pin, one preview, no gallery state.
+let statusMounted = false, statusSizes: ResizeObserver | null = null, statusHeight = 0, statusVersion = 0, statusLoading = false, statusPin: Pin | null = null, statusItem: Item | null = null;
+let statusRoot: HTMLElement, statusTitle: HTMLElement, statusPreview: HTMLElement, statusEmpty: HTMLElement, statusMeta: HTMLElement, statusOpen: HTMLButtonElement;
 let viewerAnnotations: HTMLElement, annotationAdd: HTMLButtonElement, annotationStatus: HTMLElement, annotationError: HTMLElement, annotationEditorSlot: HTMLElement, annotationList: HTMLElement;
 // Annotations are keyed by artifact id (ADR 0002), one instance key each; nothing here is pin state.
 let annotations: Annotation[] = [], annotationsArtifact = '', pendingSelection: { text: string; anchor?: Anchor } | null = null;
@@ -482,7 +485,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { void refresh(); const row = miniRow(); if (row && !dialog.open) void loadMini(row, false); }
   else clearTimeout(timer);
 });
-window.addEventListener('pagehide', () => { disposed = true; projectIcons.clear(); clearTimeout(cacheTimer); clearTimeout(timer); clearTimeout(searchTimer); clearTimeout(contextTimer); clearTimeout(viewerRefreshTimer); clearThumbnails(); frameSizes.disconnect(); miniVersion++; host.dispose(); });
+window.addEventListener('pagehide', () => { disposed = true; projectIcons.clear(); clearTimeout(cacheTimer); clearTimeout(timer); clearTimeout(searchTimer); clearTimeout(contextTimer); clearTimeout(viewerRefreshTimer); clearThumbnails(); frameSizes.disconnect(); statusSizes?.disconnect(); statusMounted = false; miniVersion++; host.dispose(); });
 
 const frameSizes = new ResizeObserver(entries => {
   for (const entry of entries) {
@@ -611,6 +614,95 @@ async function display(root: HTMLElement, item: Item, expanded: boolean, mini = 
     const text = await (await bytes(preview.resource, current)).text(); if (!current()) return;
     if (['HTML', 'HTM'].includes(item.format)) iframe(root, text, item.title, expanded, null, mini); else root.replaceChildren(el('pre', 'document-text', text));
   } else root.replaceChildren(el('p', 'source-note', t('Fichier {format} disponible. Ouvre sa session pour utiliser le lecteur natif.', { format: item.format })));
+}
+function renderStatusChrome() {
+  if (!statusMounted) return;
+  document.documentElement.lang = locale;
+  statusRoot.setAttribute('aria-label', t('Aperçu épinglé'));
+  statusTitle.textContent = statusItem ? statusItem.title : t('Aperçu épinglé');
+  statusTitle.title = statusTitle.textContent ?? '';
+  statusOpen.setAttribute('aria-label', t('Ouvrir la galerie')); statusOpen.title = t('Ouvrir la galerie');
+  statusOpen.querySelector('span')!.textContent = t('Ouvrir');
+  statusPreview.hidden = !statusItem;
+  statusEmpty.hidden = statusLoading || Boolean(statusItem);
+  if (!statusLoading && !statusItem) {
+    statusEmpty.textContent = statusPin ? t('Source indisponible. Ouvre la galerie pour choisir une autre ressource.') : t('Épingle un artefact dans la galerie pour le garder ici.');
+    statusEmpty.dataset.tone = statusPin ? 'error' : '';
+  } else { statusEmpty.textContent = ''; delete statusEmpty.dataset.tone; }
+}
+function statusFailed(error: unknown) {
+  if (!statusMounted) return;
+  const message = error instanceof Error ? error.message : 'Source indisponible.';
+  statusMeta.dataset.tone = 'error';
+  statusMeta.textContent = t('Rafraîchissement indisponible : {message}', { message });
+  if (!statusPreview.childElementCount) statusPreview.replaceChildren(viewerUnavailable(message));
+}
+async function openGallery() {
+  try { await host.openSurface('plugin:artifact-gallery'); }
+  catch (error) { statusMeta.dataset.tone = 'error'; statusMeta.textContent = t('Ouverture de la galerie impossible : {message}', { message: error instanceof Error ? error.message : 'Connexion indisponible.' }); }
+}
+async function statusPreviewLoad(item: Item) {
+  const version = ++miniVersion;
+  try {
+    await display(statusPreview, item, false, true);
+    if (version !== miniVersion) return;
+    delete statusMeta.dataset.tone;
+    statusMeta.textContent = t('Dernier rafraîchissement · {time}', { time: new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) });
+  } catch (error) { if (version === miniVersion) statusFailed(error); }
+}
+async function loadStatus() {
+  if (!statusMounted) return;
+  const version = ++statusVersion;
+  miniVersion++;
+  statusLoading = true;
+  statusMeta.textContent = t('Chargement de l’aperçu…'); delete statusMeta.dataset.tone;
+  renderStatusChrome();
+  let storageError: unknown;
+  try {
+    const saved = await host.storage.get('preferences');
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) settings = { ...settings, language: saved.language === 'en' || saved.language === 'fr' ? saved.language : 'auto' };
+  } catch (error) { storageError = error; }
+  if (version !== statusVersion) return;
+  setLocale(context.locale, settings.language);
+  try { pins = await readPins(host.storage); } catch { pins = []; }
+  if (version !== statusVersion) return;
+  statusPin = pins[0] ?? null; statusItem = null;
+  renderStatusChrome();
+  if (!statusPin) { statusLoading = false; statusMeta.textContent = ''; renderStatusChrome(); if (storageError) statusFailed(storageError); return; }
+  try {
+    const item = await request('/item?id=' + statusPin.artifactId);
+    if (version !== statusVersion) return;
+    statusLoading = false; statusItem = item; renderStatusChrome();
+    await statusPreviewLoad(item);
+  } catch (error) {
+    if (version !== statusVersion) return;
+    statusLoading = false; statusItem = null; renderStatusChrome(); statusMeta.textContent = '';
+  }
+  if (storageError) statusFailed(storageError);
+}
+function mountStatus() {
+  statusMounted = true; app.dataset.surface = 'status';
+  statusRoot = el('section', 'status');
+  const head = el('header', 'status-head');
+  statusTitle = el('h1', 'status-title', t('Aperçu épinglé'));
+  statusOpen = button('', () => void openGallery(), 'status-open');
+  statusOpen.append(icon('maximize'), el('span', '', t('Ouvrir')));
+  head.append(statusTitle, statusOpen);
+  statusPreview = el('div', 'status-preview'); statusPreview.hidden = true;
+  statusEmpty = el('p', 'status-empty');
+  statusMeta = el('p', 'status-meta'); statusMeta.setAttribute('role', 'status'); statusMeta.setAttribute('aria-atomic', 'true');
+  statusRoot.append(head, statusPreview, statusEmpty, statusMeta);
+  app.replaceChildren(statusRoot);
+  renderStatusChrome();
+  statusSizes = new ResizeObserver(() => {
+    if (!statusMounted) return;
+    const height = Math.max(24, Math.min(320, Math.ceil(app.getBoundingClientRect().height)));
+    if (height === statusHeight) return;
+    statusHeight = height;
+    void host.setHeight(height).catch(() => {});
+  });
+  statusSizes.observe(app);
+  void loadStatus();
 }
 function dialogHeader(title: string) {
   resetAnnotations();
@@ -1223,12 +1315,20 @@ window.addEventListener('message', event => {
   else if (message.kind === 'selection-escape') { pendingSelection = null; renderAnnotations(); }
   else if (message.kind === 'mark-click' && message.id) void focusAnnotation(message.id);
 });
-host.onSession(session => { if (!context) return; const changed = context.session?.id !== session?.id; context = { ...context, session }; if (changed) followContext(); else rerender(); });
-host.onDirectory(directory => { if (!context || context.directory === directory) return; context = { ...context, directory }; followContext(); });
+host.onSession(session => { if (!context) return; const changed = context.session?.id !== session?.id; context = { ...context, session }; if (statusMounted) { if (changed) void loadStatus(); return; } if (changed) followContext(); else rerender(); });
+host.onDirectory(directory => { if (!context || context.directory === directory) return; context = { ...context, directory }; if (statusMounted) { void loadStatus(); return; } followContext(); });
 host.onReady(ready => {
   const changed = context && (context.session?.id !== ready.session?.id || context.directory !== ready.directory), themeChanged = context?.theme.mode !== ready.theme.mode; context = ready; applyHostReady(ready, document.documentElement);
   // The SDK sets the root to .875rem, which shrinks every rem-based size a second time.
-  document.documentElement.style.fontSize = '100%'; updateLanguage();
+  document.documentElement.style.fontSize = '100%';
+  // Work Status never mounts the gallery, restores its cache or scans sessions.
+  if (ready.surface === 'status') {
+    setLocale(ready.locale, settings.language);
+    if (!statusMounted) mountStatus();
+    else { renderStatusChrome(); if (themeChanged && statusItem) void statusPreviewLoad(statusItem); }
+    return;
+  }
+  updateLanguage();
   if (mounted) { if (changed) followContext(); else if (themeChanged) { rerender(); renderSpaces(projectMenu); } for (const frame of app.querySelectorAll('iframe')) frame.contentWindow?.postMessage(previewThemeMessage(ready), '*'); return; }
   if (initialized) return; initialized = true;
   void (async () => {

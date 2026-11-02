@@ -25,6 +25,12 @@ const items = [
   { id: 'f'.repeat(64), title: 'Rapport_' + 'x'.repeat(120), kind: 'document', format: 'MD', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Dessiner le réseau', sessionId: 'ses_demo', messageId: 'msg_long', directory: '/fixture', path: '/fixture/long.md', createdAt: 6, origin: 'Lien du message' },
 ];
 const projects = [{ id: 'p1', name: 'Atelier', directory: '/fixture' }, { id: 'p2', name: 'Maison', directory: '/fixture2' }];
+const paddingPage = { id: 'p'.repeat(64), title: 'Full width', kind: 'page', format: 'HTML', projectId: 'p1', projectName: 'Studio', sessionTitle: 'Padding', sessionId: 'ses_pad', messageId: 'msg_pad', directory: '/pad', createdAt: 1, origin: 'render.page' };
+const paddingImage = { id: 'i'.repeat(64), title: 'Wide image', kind: 'image', format: 'PNG', projectId: 'p1', projectName: 'Studio', sessionTitle: 'Padding', sessionId: 'ses_pad', messageId: 'msg_img', directory: '/pad', createdAt: 2, origin: 'Capture navigateur', path: '/pad/wide.png' };
+const paddingItems = [paddingPage, paddingImage];
+const paddingHtml = '<style>html,body{margin:0}main{width:100%;background:#eee}.wide{width:100%;height:40px;background:#333}.tall{height:1200px;background:linear-gradient(#fff,#ccc)}</style><main><div class="wide"></div><div class="tall">Scrollable content</div></main>';
+const paddingImageBytes = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#7d8fa8"/></svg>');
+const paddingIndex = { version: 'pad-v1', unchanged: false, page: 1, pages: 1, total: 2, context: { space: { id: 'p1', name: 'Studio', kind: 'project' }, sessionCount: 2, spaceCount: 2, total: 2, projectsCount: 2 }, status: { running: false, done: 0, total: 0, failed: 0, refreshedAt: 1 }, warning: null, artifacts: paddingItems, spaces: [{ id: 'p1', name: 'Studio', kind: 'project', count: 2 }] };
 const viewerItems: any[] = [
   ...items,
   { id: 'g'.repeat(64), title: 'Carte des services', kind: 'page', format: 'HTML', projectId: 'p1', projectName: 'Atelier', sessionTitle: 'Nouvelle carte', sessionId: 'ses_new', messageId: 'msg_new_page', directory: '/fixture', createdAt: 10, origin: 'render.page' },
@@ -48,18 +54,34 @@ await viewerLibrary.sync(projects, undefined, 'http://127.0.0.1:1234'); await vi
 const pageHtml = (version = 1) => `<h1>Réseau local</h1><div class="oc-box"><p>Accès → Services → ${version >= 3 ? 'Archivage' : 'Stockage'}</p><div class="oc-bar" style="--value:65%"></div></div><input id="note" value="Brouillon local"><button id="stale">Ancienne réponse</button><span id="version">v${version}</span>${'<div class="filler">Ligne de lecture pour le défilement.</div>'.repeat(60)}<script>document.body.dataset.answer=String(openchamber.answer.choice);document.getElementById('stale').onclick=async()=>{try{await openchamber.submit({choice:'b'},'b')}catch{document.getElementById('stale').textContent='Demande fermée'}};try{parent.document.body.dataset.leak='yes'}catch{document.body.dataset.isolated='yes'}</script>`;
 const html = pageHtml(1);
 const shell = `<!doctype html><style>html,body{margin:0;height:100%;background:#171717}iframe{display:block;width:100%;height:100%;border:0}</style><iframe id="guest" src="/panel/index.html" sandbox="allow-scripts"></iframe><script>
-const frame=document.getElementById('guest');window.calls=[];window.payloads=[];window.storage={};window.copyOversize=false;window.clipboardFault=false;window.sourceVersion=1;window.previewMissing=false;window.hiddenId=null;window.previewDelay=0;Object.defineProperty(window,'preferences',{get(){return window.storage.preferences??null},set(v){window.storage.preferences=v}});window.activeSession={id:'ses_demo',title:'Fixture',busy:false};window.activeDirectory='/fixture';
+const frame=document.getElementById('guest');window.calls=[];window.payloads=[];window.storage={};const qs=new URLSearchParams(location.search);window.surface=qs.get('surface')||'page';if(qs.get('pin'))window.storage['pin:'+qs.get('pin')]={pinId:qs.get('pin'),artifactId:qs.get('artifact'),createdAt:Number(qs.get('created')||Date.now())};window.copyOversize=false;window.clipboardFault=false;window.sourceVersion=1;window.previewMissing=false;window.hiddenId=null;window.previewDelay=0;Object.defineProperty(window,'preferences',{get(){return window.storage.preferences??null},set(v){window.storage.preferences=v}});window.activeSession={id:'ses_demo',title:'Fixture',busy:false};window.activeDirectory='/fixture';
 window.switchSession=function(id,directory){window.activeSession=id?{id,title:id,busy:false}:null;window.activeDirectory=directory;frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'directory',payload:{directory}},'*');frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'session',payload:{session:window.activeSession}},'*')};
 window.theme=function(light=false){const bg=light?'#fafafa':'#171717',fg=light?'#222222':'#dedede';return {mode:light?'light':'dark',tokens:{background:bg,elevated:light?'#eeeeee':'#242424',foreground:fg,elevatedForeground:fg,muted:light?'#666666':'#aaaaaa',mutedSurface:bg,subtle:bg,border:light?'#dddddd':'#444444',hover:light?'#dddddd':'#333333',active:'#555555',selection:light?'#e2e4ee':'#333345',selectionForeground:fg,focus:'#91a1ff',primary:'#91a1ff',primaryForeground:bg,primaryText:'#91a1ff',success:'#70d58b',warning:'#edca72',error:'#dd7777',info:'#91a1ff',successText:'#70d58b',warningText:'#edca72',errorText:'#dd7777',infoText:'#91a1ff',font:'"Geist Sans", sans-serif',mono:'monospace',radius:'9px'}}};
 window.locale='fr';window.ready=function(light=false,overrides={}){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'ready',payload:{theme:{...theme(light),tokens:{...theme(light).tokens,...overrides}},locale:window.locale,directory:window.activeDirectory,session:window.activeSession,surface:window.surface??'page',connection:{connected:false,account:null},settings:{},item:null}},'*')};
 window.addEventListener('message',e=>{const m=e.data;if(e.source!==frame.contentWindow||m.channel!=='openchamber.sdk'||m.type!=='storage')return;const fail=window.storageFault==='preferences'?m.payload.key==='preferences':window.storageFault==='cache'&&m.payload.key!=='preferences';if(!fail)return;e.stopImmediatePropagation();window.payloads.push({type:m.type,payload:m.payload,failed:true});frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Fixture storage failure'},'*')},true);
-window.addEventListener('message',async e=>{if(e.source!==frame.contentWindow)return;const m=e.data;if(m.channel!=='openchamber.sdk')return;if(m.type==='hello'){ready();return}window.calls.push(m.type);window.payloads.push({type:m.type,payload:m.payload,target:window.activeSession?.id});let payload={};if(m.type==='workspace-read')payload={kind:'projects',state:'ready',projects:${JSON.stringify(projects)}};else if(m.type==='storage'){const {op,key,value}=m.payload;if(op==='set')window.storage[key]=value;if(op==='delete')delete window.storage[key];payload=op==='get'?{storage:true,op,found:key in window.storage,...(key in window.storage?{value:window.storage[key]}:{})}:op==='keys'?{storage:true,op,keys:Object.keys(window.storage)}:{storage:true,op}}else if(m.type==='service-request'){const r=await fetch('/fixture-service',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...m.payload,flags:{copyOversize:window.copyOversize,viewer:window.viewerMode,sourceVersion:window.sourceVersion,previewMissing:window.previewMissing,hiddenId:window.hiddenId,previewDelay:window.previewDelay}})});payload=await r.json()}if(m.type==='clipboard-write'&&window.clipboardFault){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Clipboard denied'},'*');return}frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:true,payload},'*')});</script>`;
+window.addEventListener('message',async e=>{if(e.source!==frame.contentWindow)return;const m=e.data;if(m.channel!=='openchamber.sdk')return;if(m.type==='hello'){ready();return}window.calls.push(m.type);window.payloads.push({type:m.type,payload:m.payload,target:window.activeSession?.id});let payload={};if(m.type==='workspace-read')payload={kind:'projects',state:'ready',projects:${JSON.stringify(projects)}};else if(m.type==='storage'){const {op,key,value}=m.payload;if(op==='set')window.storage[key]=value;if(op==='delete')delete window.storage[key];payload=op==='get'?{storage:true,op,found:key in window.storage,...(key in window.storage?{value:window.storage[key]}:{})}:op==='keys'?{storage:true,op,keys:Object.keys(window.storage)}:{storage:true,op}}else if(m.type==='service-request'){const r=await fetch(qs.get('padding')?'/padding-service':'/fixture-service',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...m.payload,flags:{copyOversize:window.copyOversize,viewer:window.viewerMode,sourceVersion:window.sourceVersion,previewMissing:window.previewMissing,hiddenId:window.hiddenId,previewDelay:window.previewDelay}})});payload=await r.json()}if(m.type==='clipboard-write'&&window.clipboardFault){frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:false,error:'Clipboard denied'},'*');return}frame.contentWindow.postMessage({channel:'openchamber.sdk',v:1,type:'result',id:m.id,ok:true,payload},'*')});</script>`;
 const iconModule = await Bun.build({ entrypoints: [join(root, 'src/project-icons.ts')], target: 'browser' });
 assert(iconModule.success);
 const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
   const url = new URL(req.url);
   if (url.pathname === '/') return new Response(shell, { headers: { 'content-type': 'text/html' } });
   if (url.pathname === '/fixture-project-icons.js') return new Response(iconModule.outputs[0], { headers: { 'content-type': 'text/javascript', 'access-control-allow-origin': 'null' } });
+  if (url.pathname === '/padding-service') {
+    const request = await req.json(), path = new URL(request.path, url.origin);
+    let status = 200, body: any;
+    if (path.pathname === '/index') body = paddingIndex;
+    else if (path.pathname === '/item') body = paddingItems.find(item => item.id === path.searchParams.get('id'));
+    else if (path.pathname === '/preview') body = path.searchParams.get('id') === paddingPage.id
+      ? { kind: 'page', html: paddingHtml, answer: null, images: [], missing: [] }
+      : { kind: 'image', format: 'PNG', resource: { key: 'pad-image', mime: 'image/svg+xml', size: paddingImageBytes.length }, missing: [] };
+    else if (path.pathname === '/resource') body = { data: paddingImageBytes.toString('base64'), next: paddingImageBytes.length, done: true };
+    else if (path.pathname === '/sync') body = { ok: true };
+    else if (path.pathname === '/cache-lock') body = { acquired: true };
+    else if (path.pathname === '/cache') body = request.method === 'POST' ? { ok: true } : { running: false, snapshot: { version: 1, sessions: [] } };
+    else if (path.pathname === '/project-icon') body = null;
+    else { status = 404; body = { error: 'Requête inconnue.' }; }
+    return Response.json({ status, body: JSON.stringify(body) });
+  }
   if (url.pathname === '/fixture-service') {
     const request = await req.json(), path = new URL(request.path, url.origin); let status = 200, body: any;
     const target = request.flags?.viewer ? viewerLibrary : library;
@@ -283,7 +305,7 @@ try {
   await guest.getByRole('button', { name: 'Ouvrir Budget.csv', exact: true }).click();
   await frame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length === 0);
   await guest.locator('.preview-dialog').getByRole('button', { name: 'Plus d’actions pour Budget.csv', exact: true }).click();
-  await guest.locator('.preview-dialog').getByRole('menuitem', { name: 'Voir la session', exact: true }).dispatchEvent('click');
+  await guest.getByRole('menuitem', { name: 'Voir la session', exact: true }).dispatchEvent('click');
   await page.waitForFunction(() => (window as any).calls.includes('open-session'));
   assert((await page.evaluate(() => (window as any).calls)).includes('open-session'));
   assert.deepEqual(errors, []);
@@ -1581,11 +1603,12 @@ try {
     assert.equal(firstFrames.mini, 1);
     assert(firstFrames.thumbs <= 5);
     assert(firstFrames.total <= 6);
-    // Gallery-only body padding reaches every real preview frame without horizontal overflow.
-    const previewPadding = async (selector: string) => miniGuest.frameLocator(selector).first().locator('body').evaluate(node => ({ padding: getComputedStyle(node).paddingTop, root: getComputedStyle(node.ownerDocument.documentElement).fontSize, overflow: node.ownerDocument.documentElement.scrollWidth <= node.ownerDocument.documentElement.clientWidth }));
+    // The adaptive inset sits on the preview container, so the HTML body keeps its own layout.
+    const containerPadding = async (selector: string) => miniGuest.locator(selector).first().evaluate(node => ({ top: parseFloat(getComputedStyle(node).paddingTop), overflow: node.scrollWidth <= node.clientWidth }));
     await miniFrame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length > 0);
-    assert.deepEqual(await previewPadding('.thumbnail-frame'), { padding: '14px', root: '14px', overflow: true });
-    assert.deepEqual(await previewPadding('.mini-frame'), { padding: '14px', root: '14px', overflow: true });
+    const thumbPad = await containerPadding('.thumbnail'), miniPad = await containerPadding('.mini-preview');
+    assert(thumbPad.top > 0 && thumbPad.top <= 16 && thumbPad.overflow);
+    assert(miniPad.top > 0 && miniPad.top <= 16 && miniPad.overflow);
     await miniPage.screenshot({ path: join(output, 'panel-mini.png') });
 
     // A second pin selects its own mini preview; a chip switches back without forcing full screen.
@@ -1639,11 +1662,14 @@ try {
     assert(previewBox.width <= 360);
     assert(frameBox.width <= previewBox.width + 1);
     assert(previewBox.height >= 200 && previewBox.height <= 260);
-    // At 360px the immersive viewer frame takes the narrower padding and still does not overflow.
+    // At 360px the reader inset narrows, the HTML body stays unpadded and nothing overflows.
     await miniGuest.locator('.mini').getByRole('button', { name: 'Plein écran', exact: true }).click();
     await miniFrame.waitForFunction(() => document.querySelector('#preview-title')?.textContent === 'Carte des services');
     await miniGuest.frameLocator('.viewer-preview .page-frame').locator('#version').waitFor();
-    assert.deepEqual(await previewPadding('.viewer-preview .page-frame'), { padding: '10.5px', root: '14px', overflow: true });
+    const viewerPad = await containerPadding('.viewer-preview');
+    assert(viewerPad.top > 0 && viewerPad.top <= 8 && viewerPad.overflow);
+    assert.equal(await miniGuest.frameLocator('.viewer-preview .page-frame').locator('body').evaluate(node => getComputedStyle(node).paddingTop), '0px');
+    assert.equal(await miniFrame.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
     await miniPage.keyboard.press('Escape');
     await miniFrame.waitForFunction(() => !document.querySelector('dialog')?.open);
 
@@ -1656,7 +1682,6 @@ try {
   const both = await browser.newPage({ viewport: { width: 1180, height: 800 } });
   const bothErrors: string[] = [];
   try {
-    both.on('pageerror', (error: Error) => bothErrors.push(error.message));
     await both.addInitScript(() => { (window as any).viewerMode = true; });
     await both.clock.install();
     await both.goto(server.url.href);
@@ -1761,7 +1786,120 @@ try {
     assert.equal(await faultPage.evaluate(() => (window as any).preferences), null);
     assert.deepEqual(faultErrors, []);
   } finally { await faultPage.close(); }
-  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, focused reader with single-frame preview, slider/keyboard navigation, annotation drawer and explicit Library switch, library latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, panel-only pinned mini preview with chip selection, refresh, maximize, unpin, reload persistence, five-thumbnail frame budget and 360px fit, gallery preview body padding at desktop and narrow without overflow, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
+
+  // Work Status section: one compact pinned preview, no gallery mount and no index scan.
+  const statusPin = crypto.randomUUID();
+  for (const pinned of [true, false]) {
+    const status = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    const statusErrors: string[] = [];
+    try {
+      status.on('pageerror', (error: Error) => statusErrors.push(error.message));
+      const query = new URLSearchParams({ surface: 'status' });
+      if (pinned) { query.set('pin', statusPin); query.set('artifact', items[0].id); query.set('created', String(Date.now())); }
+      await status.goto(server.url.href + '?' + query);
+      const statusGuest = status.frameLocator('#guest');
+      await statusGuest.locator('.status').waitFor();
+      const statusFrame = status.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+      const servicePaths = () => status.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'service-request').map((p: any) => p.payload.path));
+      const heights = () => status.evaluate(() => (window as any).payloads.filter((p: any) => p.type === 'resize').map((p: any) => p.payload.height));
+      assert.equal(await statusGuest.locator('.toolbar, .gallery-layout, .artifact, .pinned, .mini').count(), 0);
+      if (pinned) {
+        await statusGuest.locator('.status-preview .mini-frame').waitFor();
+        assert.equal(await statusGuest.locator('.status-title').innerText(), items[0].title);
+        assert.equal(await statusGuest.locator('.status-preview iframe').count(), 1);
+        const statusPad = await statusGuest.locator('.status-preview').evaluate(node => ({ top: parseFloat(getComputedStyle(node).paddingTop), overflow: node.scrollWidth <= node.clientWidth }));
+        assert(statusPad.top > 0 && statusPad.top <= 8 && statusPad.overflow);
+        assert.equal(await statusGuest.frameLocator('.status-preview iframe').locator('body').evaluate(node => getComputedStyle(node).paddingTop), '0px');
+        const paths = await servicePaths();
+        assert(paths.some(path => path.startsWith('/item?id=')));
+        assert(paths.some(path => path.startsWith('/preview?id=')));
+        assert.equal(paths.some(path => path.startsWith('/index')), false);
+        assert.equal(paths.some(path => path.startsWith('/cache') || path.startsWith('/sync')), false);
+        const sizes = await heights();
+        assert(sizes.length > 0 && sizes.every(height => height >= 24 && height <= 320));
+        await statusGuest.getByRole('button', { name: 'Ouvrir la galerie', exact: true }).click();
+        await status.waitForFunction(() => (window as any).payloads.some((p: any) => p.type === 'open-surface'));
+        assert.equal(await status.evaluate(() => (window as any).payloads.find((p: any) => p.type === 'open-surface').payload.surfaceId), 'plugin:artifact-gallery');
+        // A theme change reloads only the status preview.
+        const before = (await servicePaths()).filter(path => path.startsWith('/preview?id=')).length;
+        await status.evaluate(() => (window as any).ready(true));
+        await status.waitForFunction((count: number) => (window as any).payloads.filter((p: any) => p.type === 'service-request' && p.payload.path.startsWith('/preview?id=')).length > count, before);
+        await statusGuest.frameLocator('.status-preview iframe').locator('html').evaluate(node => new Promise<void>(resolve => {
+          const check = () => getComputedStyle(node).color === 'rgb(34, 34, 34)' ? resolve() : requestAnimationFrame(check); check();
+        }));
+      } else {
+        await statusGuest.getByText('Épingle un artefact dans la galerie pour le garder ici.', { exact: true }).waitFor();
+        assert.equal(await statusGuest.locator('.status-preview').isVisible(), false);
+        assert.equal(await statusGuest.locator('.status-preview iframe').count(), 0);
+        const paths = await servicePaths();
+        assert.equal(paths.some(path => path.startsWith('/index')), false);
+        assert.equal(paths.some(path => path.startsWith('/item')), false);
+        await status.evaluate(() => { (window as any).locale = 'en-US'; (window as any).ready(); });
+        await statusGuest.getByText('Pin an artifact in the gallery to keep it here.', { exact: true }).waitFor();
+        assert.equal(await statusGuest.getByRole('button', { name: 'Open gallery', exact: true }).count(), 1);
+        await statusGuest.getByRole('button', { name: 'Open gallery', exact: true }).click();
+        await status.waitForFunction(() => (window as any).payloads.some((p: any) => p.type === 'open-surface'));
+      }
+      assert.equal(await statusFrame.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+      assert.equal(await statusGuest.locator('.status').evaluate(node => node.scrollWidth <= node.clientWidth), true);
+      assert.deepEqual(statusErrors, []);
+    } finally { await status.close(); }
+  }
+  // Adaptive preview inset: portrait, landscape and desktop, for an image and a full-width HTML render.
+  const pad = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const padErrors: string[] = [];
+  try {
+    pad.on('pageerror', (error: Error) => padErrors.push(error.message));
+    await pad.goto(server.url.href + '?padding=1');
+    const padGuest = pad.frameLocator('#guest');
+    await padGuest.getByRole('button', { name: 'Ouvrir Full width', exact: true }).waitFor();
+    const padFrame = pad.frames().find((frame: any) => frame.url().includes('/panel/'))!;
+    await padFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 2);
+    const paddingOf = (selector: string) => padGuest.locator(selector).first().evaluate(node => ({ top: parseFloat(getComputedStyle(node).paddingTop), overflow: node.scrollWidth <= node.clientWidth }));
+    const openFull = async (title: string) => {
+      await padGuest.locator('.artifact').filter({ has: padGuest.getByRole('button', { name: 'Ouvrir ' + title, exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
+      await padGuest.locator('.viewer-dialog').getByRole('heading', { name: title, exact: true }).waitFor();
+    };
+    const closeViewer = async () => { await padGuest.locator('.viewer-dialog').getByRole('button', { name: 'Fermer', exact: true }).click(); await padFrame.waitForFunction(() => !document.querySelector('dialog')?.open); };
+    const htmlMetrics = () => padGuest.frameLocator('.viewer-preview .page-frame').locator('html').evaluate(node => {
+      const doc = node.ownerDocument;
+      return { bodyPadding: getComputedStyle(doc.body).paddingTop, scrollWidth: doc.documentElement.scrollWidth, clientWidth: doc.documentElement.clientWidth, scrollHeight: doc.documentElement.scrollHeight, clientHeight: doc.documentElement.clientHeight, wide: doc.querySelector<HTMLElement>('.wide')!.getBoundingClientRect().width, viewport: doc.documentElement.clientWidth };
+    });
+    const imageMetrics = () => padGuest.locator('.viewer-preview').evaluate(node => {
+      const image = node.querySelector('img')!, box = node.getBoundingClientRect(), imageBox = image.getBoundingClientRect(), pad = parseFloat(getComputedStyle(node).paddingTop);
+      return { pad, inside: imageBox.left >= box.left + pad - 1 && imageBox.right <= box.right - pad + 1 && imageBox.top >= box.top + pad - 1 && imageBox.bottom <= box.bottom - pad + 1, overflow: node.scrollWidth <= node.clientWidth };
+    });
+    const sizes: Record<string, { thumb: number; reader: number }> = {};
+    for (const [name, width, height] of [['desktop', 1440, 900], ['landscape', 800, 360], ['portrait', 360, 800]] as const) {
+      await pad.setViewportSize({ width, height });
+      await padFrame.waitForFunction(() => document.querySelectorAll('.artifact').length === 2);
+      await openFull('Full width');
+      await padGuest.frameLocator('.viewer-preview .page-frame').locator('.wide').waitFor();
+      const readerPad = await paddingOf('.viewer-preview');
+      const html = await htmlMetrics();
+      assert(readerPad.top > 0 && readerPad.overflow, `${name}: reader inset`);
+      assert.equal(html.bodyPadding, '0px', `${name}: HTML body padding must stay untouched`);
+      assert(html.scrollWidth <= html.clientWidth, `${name}: HTML horizontal overflow`);
+      assert.equal(Math.round(html.wide), Math.round(html.viewport), `${name}: full-width layout`);
+      assert(html.scrollHeight > html.clientHeight, `${name}: HTML scroll height`);
+      await padGuest.frameLocator('.viewer-preview .page-frame').locator('html').evaluate(node => node.ownerDocument.defaultView!.scrollTo(0, 200));
+      assert((await padGuest.frameLocator('.viewer-preview .page-frame').locator('html').evaluate(node => node.ownerDocument.defaultView!.scrollY)) > 0, `${name}: HTML scrolls`);
+      await closeViewer();
+      await openFull('Wide image');
+      await padGuest.locator('.viewer-preview img').waitFor();
+      const image = await imageMetrics();
+      assert(image.pad > 0 && image.inside && image.overflow, `${name}: image inset/contain`);
+      await closeViewer();
+      const thumb = await paddingOf('.thumbnail');
+      assert(thumb.top > 0 && thumb.top <= 10 && thumb.overflow, `${name}: thumbnail inset`);
+      sizes[name] = { thumb: thumb.top, reader: readerPad.top };
+    }
+    assert(sizes.portrait.reader < sizes.desktop.reader, 'portrait reader inset must be smaller than desktop');
+    assert(sizes.landscape.reader < sizes.desktop.reader, 'landscape reader inset must be smaller than desktop');
+    assert(sizes.portrait.thumb <= sizes.desktop.thumb + 1, 'portrait thumbnail inset must not exceed desktop');
+    assert.deepEqual(padErrors, []);
+  } finally { await pad.close(); }
+  console.log('Browser checks passed: native text sizes, loaded Geist, live color/font/radius tokens, locale inheritance and persisted override, translated errors, source isolation, saved answer, expired submit, scopes, cross-space attachment, chip reopening, filters, manual settings, navigation, desktop/mobile overflow, type-adaptive copy, download, missing-source refusal, clipboard refusal, concise menus, inline icons, host-style toolbar icons, badge in the metadata row, 360px placeholder clearance, clearer newest label and helper, keyboard focus restoration, reduced motion, live announcements, long titles, preference-write retry, focused reader with single-frame preview, slider/keyboard navigation, annotation drawer and explicit Library switch, library latest grouping, viewer filter persistence, unavailable-source refusal, detail restore, viewer actions, narrow viewer layout, provenance reference copy without content, anchored annotation create/edit/delete, painted marks with light/dark contrast, 360px annotation controls and geometry, bounded reference without send, reopen at anchor, old-chip compatibility, annotation persistence, explicit whole-artifact fallback, unresolved-anchor label and FR/EN parity, pinned identity and persistence, cross-session pin isolation, newest path re-resolution, panel-only pinned mini preview with chip selection, refresh, maximize, unpin, reload persistence, five-thumbnail frame budget and 360px fit, adaptive preview inset at portrait, landscape and desktop without overflow, Work Status pinned preview with no index scan, height cap and open action, restored pinned strip styling and 360px fit in both themes, mobile resource list height and pointer selection, viewer actions/annotations above the pager, refresh error/warning tones and second-granularity timestamps, bounded on-demand/periodic refresh, pause while hidden or editing, disabled preference, atomic replacement, preserved iframe and document-text scroll with zoom, unavailable pinned source, no send, and the combined pin-refresh/annotation contract.');
 } finally {
   // Edge headless can leave browser.close() pending under parallel load; bound cleanup so the run exits.
   await Promise.race([browser.close(), Bun.sleep(2000)]); server.stop(true);

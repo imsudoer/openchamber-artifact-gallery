@@ -13,6 +13,10 @@ l’application, en page complète ou en panneau latéral.
 3. Choisis **Session**, ou **Tout** pour retrouver les résultats d’autres espaces.
 4. Ouvre un artefact et clique sur **Ajouter au message**.
 
+La section **Artifact Gallery** dans Work Status affiche ton épingle la plus
+récente dans un aperçu vivant et compact ; **Ouvrir** rejoint la galerie complète
+ou le lecteur.
+
 La référence rejoint le brouillon actif, sans envoi automatique. Explorer un autre
 projet ne change pas sa destination. Un clic sur la puce rouvre l’artefact.
 

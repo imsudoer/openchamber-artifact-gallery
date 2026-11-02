@@ -138,7 +138,7 @@ try {
   await openDemoSession(page);
   await page.getByRole('button', { name: 'Artifact Gallery', exact: true }).first().waitFor();
   await page.getByRole('button', { name: 'Artifact Gallery', exact: true }).first().click();
-  const panel = page.frameLocator('iframe[title="Artifact Gallery"]');
+  const panel = page.getByRole('main').frameLocator('iframe[title="Artifact Gallery"]');
   await panel.getByRole('button', { name: 'All', exact: true }).click();
   await panel.locator('.artifact').first().waitFor();
   await panel.locator('body').evaluate(() => document.fonts.ready);
@@ -186,7 +186,7 @@ try {
   await lightPage.goto(server.url.href);
   await openDemoSession(lightPage);
   await lightPage.getByRole('button', { name: 'Artifact Gallery', exact: true }).first().click();
-  const lightPanel = lightPage.frameLocator('iframe[title="Artifact Gallery"]');
+  const lightPanel = lightPage.getByRole('main').frameLocator('iframe[title="Artifact Gallery"]');
   await lightPanel.getByRole('button', { name: 'All', exact: true }).click();
   await lightPanel.locator('.artifact').first().waitFor();
   await thumbnails(lightPanel);

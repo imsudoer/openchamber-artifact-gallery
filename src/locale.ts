@@ -137,6 +137,11 @@ const english: Record<string, string> = {
   'Aucune version ne correspond encore à la ressource épinglée.': 'No version matches the pinned resource yet.',
   'Rafraîchissement périodique des épingles': 'Periodic pinned refresh',
   'Préférence de rafraîchissement non enregistrée : elle reste active pour cette ouverture.': 'Refresh preference not saved: it stays active for this session.',
+  'Ouvrir': 'Open', 'Ouvrir la galerie': 'Open gallery',
+  'Épingle un artefact dans la galerie pour le garder ici.': 'Pin an artifact in the gallery to keep it here.',
+  'Source indisponible. Ouvre la galerie pour choisir une autre ressource.': 'Source unavailable. Open the gallery to choose another resource.',
+  'Chargement de l’aperçu…': 'Loading preview…',
+  'Ouverture de la galerie impossible : {message}': 'Could not open the gallery: {message}',
 };
 export function t(message: string, values: Record<string, string | number> = {}) {
   const text = locale === 'fr' ? message : english[message] ?? message.replace(/^Lecture OpenCode refusée \((\d+)\)\.$/, 'OpenCode read denied ($1).');

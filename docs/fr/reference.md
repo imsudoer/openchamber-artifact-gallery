@@ -92,8 +92,8 @@ surface page garde la bande sans cet aperçu.
 
 ### Lecteur focalisé et Bibliothèque
 
-**Plein écran** ouvre le lecteur focalisé : le rendu seul, avec l’espacement
-intérieur de la galerie, un contrôle de fermeture, les actions directes
+**Plein écran** ouvre le lecteur focalisé : le rendu seul, avec la marge
+d’aperçu adaptative, un contrôle de fermeture, les actions directes
 ajouter/copier/télécharger/épingler, et précédent/suivant plus un curseur de
 position `n / total` pour la page déjà chargée. Les flèches déplacent aussi entre
 les artefacts quand le lecteur a le focus. Le lecteur focalisé masque la liste des
@@ -107,6 +107,22 @@ s’ouvre depuis la vue détaillée et depuis le lecteur focalisé ; **Lecture**
 au mode focalisé sur le même artefact. Changer de mode ne recharge pas l’aperçu.
 Le lecteur focalisé ne parcourt que les lignes déjà chargées dans `viewerRows` ; il
 ne demande pas les pages suivantes. La Bibliothèque garde la pagination complète.
+
+### Section Work Status
+
+`contributes.statusSection` réutilise `panel/index.html` avec le titre
+**Artifact Gallery**, une hauteur initiale de 260 px et `defaultExpanded: true`.
+Quand `ctx.surface === 'status'`, la page suit un chemin dédié : elle lit les
+épingles existantes dans le stockage d’instance, retient la plus récente valide,
+la résout via `GET /item` et affiche un seul aperçu avec le chemin `display` et
+le bac à sable existants. Elle ne monte pas la galerie, ne restaure pas le cache
+de l’index, ne scanne pas les sessions, ne lance pas les vignettes ni les
+minuteurs de la galerie, et n’appelle jamais `/index`. **Ouvrir** appelle
+`host.openSurface('plugin:artifact-gallery')`. La section publie sa hauteur via
+un seul `ResizeObserver` et `host.setHeight`, plafonnée à 320 px, et le
+déconnecte sur `pagehide`. Un changement de thème recharge seulement l’aperçu
+du statut ; les états vide et indisponible restent explicites. Le cadre est
+reconstruit depuis le stockage à chaque affichage par l’hôte.
 
 ## Usages courants
 

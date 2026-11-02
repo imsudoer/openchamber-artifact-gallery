@@ -6,6 +6,7 @@ import { extractArtifacts, imageSources, pageContent } from './artifacts';
 import { Library, scanSession, readChatRoots } from './library';
 import { CLIPBOARD_OVERSIZE } from './transfer';
 import { parseManifestJson } from '@openchamber/sdk/schemas';
+import { clampStatusSectionHeight, resolveStatusSectionEntry } from '@openchamber/sdk';
 
 const tool = (name: string, input: any, extra: any = {}) => ({ type: 'tool', id: 'call-1', name, state: { status: 'completed', input, metadata: { openchamber: { ok: true } }, ...extra } });
 const message = (content: any[], id = 'msg_1') => ({ id, type: 'assistant', time: { created: 1 }, content });
@@ -17,6 +18,15 @@ test('the extension declares only sessions and its local service, and ships a va
   if (!parsed.ok) return;
   expect(parsed.manifest.contributes.capabilities).toEqual(['sessions']);
   expect(parsed.manifest.contributes.page).toBe(true);
+});
+
+test('the extension registers a compact Work Status section that reuses the panel page', async () => {
+  const parsed = parseManifestJson(await readFile(join(import.meta.dir, '../package.json'), 'utf8'));
+  expect(parsed.ok).toBe(true);
+  if (!parsed.ok) return;
+  expect(parsed.manifest.contributes.statusSection).toEqual({ entry: 'panel/index.html', title: 'Artifact Gallery', height: 260, defaultExpanded: true });
+  expect(resolveStatusSectionEntry(parsed.manifest.contributes)).toBe('panel/index.html');
+  expect(clampStatusSectionHeight(260)).toBe(260);
 });
 
 test('only accepted render calls and explicit deliverables enter the gallery', () => {
