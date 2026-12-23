@@ -12,16 +12,21 @@
 ![The gallery explorer inside OpenChamber](assets/host-gallery.png)
 
 The full page has a space explorer. In the side panel or a narrow window, select
-**All**, then **Explore** to choose a space. An unknown folder is never treated as Chats.
+**All**, then **Explore** to choose a space. When the index has dropped older
+sessions, it shows **Indexed** and an incomplete-index notice. An unidentified
+project is never treated as Chats.
 
 ## Search, filter and browse by date
 
 Search by title or source conversation, then use the type filter to narrow results
 to pages, images, tables or documents. Dates and times use your device's timezone.
-The view shows 12 cards per page by default; choose 24 in gallery Settings.
+The view shows 12 artifacts per page by default; choose 24 in gallery Settings.
+The side panel uses rows: open the artifact, open it full screen, or use **⋯** for
+the other actions. The full gallery page keeps its larger thumbnails.
 
-Pagination replaces the visible cards. It does not append an ever-growing list.
-No matches? Clear the filters or widen the scope before refreshing.
+Page controls appear when there is more than one page and replace the visible
+artifacts. An empty view, a scan in progress and a failed read have separate
+messages. A read failure offers **Try again** and preserves existing results.
 
 ## Focused reader and Library
 
@@ -34,7 +39,7 @@ shows one preview frame, never preloads another artifact, and closes back to the
 exact card or detail view you came from. **Annotations** opens the existing
 annotations UI as a compact drawer.
 
-**Library** opens the resource manager on the same artifact: the **Newest**
+**Browse artifacts** opens the resource manager on the same artifact: the **Newest**
 toggle, type and scope filters, resource list, pagination, pins and annotations.
 It is reachable from the detail view and from the focused reader; **Reader**
 returns to the focused mode. The focused reader navigates only the loaded page;

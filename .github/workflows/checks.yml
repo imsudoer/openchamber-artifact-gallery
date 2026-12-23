@@ -37,6 +37,7 @@ jobs:
           GALLERY_TEST_OUTPUT: ${{ runner.temp }}/gallery-browser
         run: |
           bun test/browser.ts
+          bun test/panel-interface.ts
           bun test/benchmark.ts
           bun test/site.ts
       - name: Installable package

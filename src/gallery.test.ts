@@ -69,6 +69,27 @@ test('message renders read only the source and only hydrate the selected HTML pa
   expect(library.list()).toEqual([]);
 });
 
+test('index discloses bounded coverage after eviction and after restoring the cache', async () => {
+  const toolPart = render(`<h1>${'Long title '.repeat(20)}</h1>`);
+  const latest = { id: 'ses_recent', title: 'Recent', location: { directory: '/project' }, time: { updated: 2 } };
+  const older = { ...latest, id: 'ses_older', time: { updated: 1 } };
+  const api = async (path: string) => {
+    if (path === '/api/project') return [];
+    if (path.includes('/message?')) return { data: path.includes(older.id)
+      ? Array.from({ length: 1400 }, (_, i) => message([toolPart], `msg_${i}`))
+      : [message([toolPart])], cursor: {} };
+    return { data: [latest, older], cursor: {} };
+  };
+  const library = new Library(async () => api);
+  await library.sync([]); await library.settled();
+  expect(library.index(new URLSearchParams()).incomplete).toBe(true);
+  expect(library.index(new URLSearchParams()).total).toBe(1);
+  const reopened = new Library();
+  reopened.restore(library.snapshot());
+  expect(reopened.index(new URLSearchParams()).incomplete).toBe(true);
+  expect(reopened.index(new URLSearchParams()).total).toBe(1);
+});
+
 test('attachments retain a source reference, never their encoded content', () => {
   const rows = extractArtifacts({ id: 'msg_upload', type: 'user', files: [{ data: 'aGVsbG8=', mime: 'image/png', source: {}, name: 'Capture.png' }] }, 'ses_1', '/project');
   expect(rows[0].attachment).toBe(true);

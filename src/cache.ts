@@ -1,7 +1,7 @@
 import type { Artifact } from './artifacts';
 
 export type CachedSession = { id: string; title: string; directory: string | null; projectId: string | null; updated: number; artifacts: Artifact[] };
-export type Snapshot = { version: 1; sessions: CachedSession[] };
+export type Snapshot = { version: 1; sessions: CachedSession[]; incomplete?: true };
 // Two generations, JSON escaping and preferences must fit below the host's 2 MiB quota.
 export const CACHE_BYTES = 400 * 1024, CHUNK_BYTES = 48 * 1024;
 export const cachePrefix = 'gallery-index:', manifestKey = cachePrefix + 'manifest';
@@ -22,17 +22,18 @@ export function validateSnapshot(value: any): Snapshot {
     }
   }
   // Strip unknown fields: a cache must never become a second source-content store.
-  return { version: 1, sessions: value.sessions.map((s: CachedSession) => ({ id: s.id, title: s.title, directory: s.directory, projectId: s.projectId, updated: s.updated, artifacts: s.artifacts.map(a => ({ id: a.id, sessionId: a.sessionId, messageId: a.messageId, partId: a.partId, position: a.position, title: a.title, kind: a.kind, format: a.format, origin: a.origin, createdAt: a.createdAt, directory: a.directory, ...(a.path === undefined ? {} : { path: a.path }), ...(a.attachment === undefined ? {} : { attachment: a.attachment }) })) })) };
+  return { version: 1, sessions: value.sessions.map((s: CachedSession) => ({ id: s.id, title: s.title, directory: s.directory, projectId: s.projectId, updated: s.updated, artifacts: s.artifacts.map(a => ({ id: a.id, sessionId: a.sessionId, messageId: a.messageId, partId: a.partId, position: a.position, title: a.title, kind: a.kind, format: a.format, origin: a.origin, createdAt: a.createdAt, directory: a.directory, ...(a.path === undefined ? {} : { path: a.path }), ...(a.attachment === undefined ? {} : { attachment: a.attachment }) })) })), ...(value.incomplete === true ? { incomplete: true } : {}) };
 }
 
 export function boundedSnapshot(sessions: Iterable<CachedSession>): Snapshot {
-  let bytes = jsonBytes({ version: 1, sessions: [] });
+  let bytes = jsonBytes({ version: 1, sessions: [], incomplete: true }), incomplete = false;
   const kept: CachedSession[] = [];
   for (const session of [...sessions].sort((a, b) => b.updated - a.updated || a.id.localeCompare(b.id))) {
     const size = jsonBytes(session) + (kept.length ? 1 : 0);
     if (bytes + size <= CACHE_BYTES) { kept.push(session); bytes += size; }
+    else incomplete = true;
   }
-  return { version: 1, sessions: kept };
+  return { version: 1, sessions: kept, ...(incomplete ? { incomplete: true } : {}) };
 }
 
 export function chunksFor(snapshot: Snapshot): string[] {

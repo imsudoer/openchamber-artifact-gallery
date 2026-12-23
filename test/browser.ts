@@ -209,7 +209,7 @@ try {
   assert(!/^A-/.test(attached.payload.id)); assert.equal(attached.payload.data.artifactId, items[3].id);
   await guest.getByRole('button', { name: 'Session', exact: true }).click(); await cards(3);
   await page.evaluate(() => (window as any).switchSession('ses_empty', '/chats/day/empty')); await cards(0);
-  await guest.getByRole('heading', { name: 'Cette session n’a pas encore d’artefact', exact: true }).waitFor();
+  await guest.getByRole('heading', { name: 'Aucun artefact dans cette session', exact: true }).waitFor();
   await page.evaluate(() => (window as any).switchSession('ses_demo', '/fixture')); await cards(3);
   await guest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }).click();
   const inner = guest.frameLocator('.page-frame');
@@ -236,7 +236,7 @@ try {
   await guest.getByRole('button', { name: 'Explorer Atelier', exact: true }).click(); await cards(4);
   await guest.getByRole('searchbox').fill('zzzz'); await guest.getByRole('heading', { name: 'Aucun artefact ne correspond' }).waitFor();
   await guest.getByRole('button', { name: 'Effacer les filtres' }).click();
-  await guest.getByRole('button', { name: 'Ouvrir Capture absente', exact: true }).click(); await guest.getByText('Fichier source introuvable.', { exact: true }).waitFor();
+  await guest.getByRole('button', { name: 'Ouvrir Capture absente', exact: true }).click(); await guest.getByText('La source a été supprimée ou déplacée.', { exact: true }).waitFor();
   await guest.getByRole('button', { name: 'Fermer', exact: true }).click();
   await guest.getByRole('button', { name: 'Réglages de la galerie' }).click();
   await guest.getByRole('button', { name: 'Aperçus', exact: true }).click(); await guest.getByRole('option', { name: 'À l’ouverture uniquement', exact: true }).click();
@@ -298,7 +298,7 @@ try {
   await guest.getByRole('button', { name: 'Close', exact: true }).click();
   await guest.getByRole('button', { name: 'All', exact: true }).click();
   await guest.getByRole('button', { name: 'Open Capture absente', exact: true }).click();
-  await guest.getByText('Source file not found.', { exact: true }).waitFor();
+  await guest.getByText('The source was deleted or moved.', { exact: true }).waitFor();
   await guest.getByRole('button', { name: 'Close', exact: true }).click();
   assert.equal(await guest.locator('html').evaluate(node => node.scrollWidth <= node.clientWidth), true);
   await page.evaluate(() => { (window as any).locale = 'fr'; (window as any).ready(); });
@@ -579,7 +579,7 @@ try {
     assert.equal(await dialog.getByRole('button', { name: 'Copier le contenu', exact: true }).isVisible(), true);
     assert.equal(await dialog.getByRole('button', { name: 'Télécharger', exact: true }).isVisible(), true);
     assert.equal(await dialog.getByRole('button', { name: 'Plein écran', exact: true }).isVisible(), true);
-    assert.equal(await dialog.getByRole('button', { name: 'Bibliothèque', exact: true }).isVisible(), true);
+    assert.equal(await dialog.getByRole('button', { name: 'Parcourir les artefacts', exact: true }).isVisible(), true);
     const detailTrigger = dialog.getByRole('button', { name: 'Plus d’actions pour Carte des services', exact: true });
     await detailTrigger.click();
     assert.equal(await dialog.getByRole('menuitem').count(), 1);
@@ -668,7 +668,7 @@ try {
     await open.click();
     await dialog.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
     assert.equal(await dialog.locator('.detail-actions').evaluate(node => node.scrollWidth <= node.clientWidth), true);
-    for (const name of ['Copier le contenu', 'Télécharger', 'Plein écran', 'Bibliothèque']) {
+    for (const name of ['Copier le contenu', 'Télécharger', 'Plein écran', 'Parcourir les artefacts']) {
       const control = dialog.getByRole('button', { name, exact: true });
       await control.scrollIntoViewIfNeeded();
       assert.equal(await control.evaluate(hit), true);
@@ -720,7 +720,7 @@ try {
       await viewerGuest.locator('.artifact').filter({ has: viewerGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
       await viewerDialog.waitFor();
       // Full screen is the focused reader; the resource manager is the explicit Library mode.
-      await viewerDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+      await viewerDialog.getByRole('button', { name: 'Parcourir les artefacts', exact: true }).click();
       await viewerDialog.locator('.viewer-list').waitFor();
     };
     const scopeButton = (name: string) => viewerDialog.getByRole('group', { name: 'Portée du visualiseur' }).getByRole('button', { name, exact: true });
@@ -976,7 +976,7 @@ try {
     assert.equal(await focusDialog.locator('.viewer-annotations').isVisible(), false);
 
     // Library is an explicit mode switch on the same artifact; Reader returns without reloading.
-    await focusDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+    await focusDialog.getByRole('button', { name: 'Parcourir les artefacts', exact: true }).click();
     assert.equal(await focusDialog.locator('.viewer-list').isVisible(), true);
     assert.equal(await focusDialog.locator('.viewer-toolbar').isVisible(), true);
     assert.equal(await focusDialog.locator('.viewer-pager').isVisible(), true);
@@ -1014,8 +1014,8 @@ try {
     const focusDetail = focusGuest.locator('.preview-dialog');
     await focusDetail.getByRole('heading', { name: 'Carte des services', exact: true }).waitFor();
     assert.equal(await focusDetail.getByRole('button', { name: 'Plein écran', exact: true }).isVisible(), true);
-    assert.equal(await focusDetail.getByRole('button', { name: 'Bibliothèque', exact: true }).isVisible(), true);
-    await focusDetail.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+    assert.equal(await focusDetail.getByRole('button', { name: 'Parcourir les artefacts', exact: true }).isVisible(), true);
+    await focusDetail.getByRole('button', { name: 'Parcourir les artefacts', exact: true }).click();
     await focusDialog.waitFor();
     assert.equal(await focusDialog.locator('.viewer-list').isVisible(), true);
     await focus.keyboard.press('Escape');
@@ -1075,7 +1075,7 @@ try {
       await notesGuest.locator('.artifact').filter({ has: notesGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
       await notesDialog.waitFor();
       // The annotation suite exercises the full manager; the focused drawer has its own coverage.
-      await notesDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+      await notesDialog.getByRole('button', { name: 'Parcourir les artefacts', exact: true }).click();
       await notesInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
     };
 
@@ -1347,7 +1347,7 @@ try {
     const openPinLibrary = async (trigger: any) => {
       await trigger.click();
       await pinDialog.waitFor();
-      await pinDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+      await pinDialog.getByRole('button', { name: 'Parcourir les artefacts', exact: true }).click();
       await pinFrame.waitForFunction(() => !document.querySelector('.viewer-list')!.hasAttribute('hidden'));
     };
     await openPinLibrary(pinGuest.locator('.artifact').filter({ has: pinGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }));
@@ -1556,6 +1556,7 @@ try {
     assert.equal(darkPinned.metaSize, '12px');
     assert.notEqual(darkPinned.toggleRadius, '0px');
     assert(contrastRatio(darkPinned.toggleBg, darkPinned.toggleColor) >= 4.5);
+    await pins.emulateMedia({ reducedMotion: 'reduce' });
     await pins.evaluate(() => (window as any).ready(true));
     await pinFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(250, 250, 250)');
     const lightPinned = await pinnedStyles();
@@ -1589,12 +1590,16 @@ try {
     const miniCards = (count: number) => miniFrame.waitForFunction((n: number) => document.querySelectorAll('.artifact').length === n, count);
     const miniTitle = () => miniGuest.locator('.mini-title').innerText();
     const miniFrames = () => miniFrame.evaluate(() => ({ mini: document.querySelectorAll('.mini-frame').length, thumbs: document.querySelectorAll('.thumbnail-frame').length, total: document.querySelectorAll('.thumbnail-frame, .mini-frame').length }));
-    const cardPin = (title: string) => miniGuest.locator('.artifact').filter({ has: miniGuest.getByRole('button', { name: 'Ouvrir ' + title, exact: true }) }).first().locator('.pin-toggle');
+    const cardPin = async (label: string | RegExp) => {
+      const card = miniGuest.locator('.artifact').filter({ has: miniGuest.getByRole('button', { name: label, exact: true }) }).first();
+      await card.locator('.overflow-trigger').click();
+      await miniGuest.getByRole('menuitem', { name: 'Épingler', exact: true }).click();
+    };
     await miniCards(5);
     assert.equal(await miniGuest.locator('.mini').isHidden(), true);
 
     // Pinning in the panel opens exactly one compact preview above the list.
-    await cardPin('Carte des services').click();
+    await cardPin('Ouvrir Carte des services');
     await miniFrame.waitForFunction(() => document.querySelector('.mini .mini-frame') !== null);
     assert.equal(await miniGuest.locator('.mini').isVisible(), true);
     assert.equal(await miniTitle(), 'Carte des services');
@@ -1605,14 +1610,14 @@ try {
     assert(firstFrames.total <= 6);
     // The adaptive inset sits on the preview container, so the HTML body keeps its own layout.
     const containerPadding = async (selector: string) => miniGuest.locator(selector).first().evaluate(node => ({ top: parseFloat(getComputedStyle(node).paddingTop), overflow: node.scrollWidth <= node.clientWidth }));
-    await miniFrame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length > 0);
     const thumbPad = await containerPadding('.thumbnail'), miniPad = await containerPadding('.mini-preview');
-    assert(thumbPad.top > 0 && thumbPad.top <= 16 && thumbPad.overflow);
+    assert(thumbPad.top > 0 && thumbPad.top <= 16);
+    assert.equal(await miniGuest.locator('.thumbnail').first().evaluate(node => getComputedStyle(node).overflowX), 'hidden');
     assert(miniPad.top > 0 && miniPad.top <= 16 && miniPad.overflow);
     await miniPage.screenshot({ path: join(output, 'panel-mini.png') });
 
     // A second pin selects its own mini preview; a chip switches back without forcing full screen.
-    await miniGuest.locator('.artifact').filter({ has: miniGuest.getByRole('button', { name: /^Ouvrir Rapport_/ }) }).locator('.pin-toggle').click();
+    await cardPin(/^Ouvrir Rapport_/);
     await miniFrame.waitForFunction(() => document.querySelector('.mini-title')?.textContent?.startsWith('Rapport_'));
     assert.equal(await miniGuest.locator('.viewer-dialog').count(), 0);
     await miniGuest.locator('.pinned-item').filter({ hasText: 'Carte des services' }).locator('.pinned-open').click();
@@ -1652,7 +1657,7 @@ try {
     assert(reloadedFrames.total <= 6);
 
     // 360px: the bounded preview fits without horizontal overflow.
-    await cardPin('Carte des services').click();
+    await cardPin('Ouvrir Carte des services');
     await miniFrame.waitForFunction(() => document.querySelector('.mini-title')?.textContent === 'Carte des services');
     await miniPage.setViewportSize({ width: 360, height: 800 });
     await miniFrame.waitForFunction(() => document.querySelector('.mini .mini-frame') !== null);
@@ -1700,7 +1705,7 @@ try {
 
     await bothGuest.locator('.artifact').filter({ has: bothGuest.getByRole('button', { name: 'Ouvrir Carte des services', exact: true }) }).getByRole('button', { name: 'Plein écran', exact: true }).click();
     await bothDialog.waitFor();
-    await bothDialog.getByRole('button', { name: 'Bibliothèque', exact: true }).click();
+    await bothDialog.getByRole('button', { name: 'Parcourir les artefacts', exact: true }).click();
     await bothInner.getByRole('heading', { name: 'Réseau local' }).waitFor();
     await bothPanel.getByRole('button', { name: 'Annoter l’artefact entier', exact: true }).waitFor();
 

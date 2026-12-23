@@ -12,16 +12,21 @@
 ![Explorateur de la galerie dans OpenChamber](../assets/host-gallery.png)
 
 La page complète possède un explorateur d’espaces. En panneau ou fenêtre étroite,
-choisis **Tout**, puis **Explorer**. Un dossier inconnu n’est jamais assimilé à Chats.
+choisis **Tout**, puis **Explorer**. Quand l’index a écarté des sessions
+anciennes, **Indexés** et une note le signalent. Un projet non identifié
+n’est jamais assimilé à Chats.
 
 ## Chercher et filtrer
 
 Cherche un titre ou une conversation source, puis filtre par type : page, image,
 tableau ou document. Dates et heures utilisent le fuseau horaire de ton appareil.
-Les réglages proposent 12 cartes par page, ou 24. Changer de page remplace les cartes ;
-la liste ne grandit pas indéfiniment.
+Les réglages proposent 12 artefacts par page, ou 24. Le panneau les affiche en
+rangées : ouvre l’artefact, ouvre-le en plein écran ou utilise **⋯** pour les
+autres actions. La page complète garde les grandes vignettes.
 
-Sans résultat, efface les filtres ou élargis la portée avant d’actualiser.
+Les commandes de pagination apparaissent seulement s’il y a plusieurs pages.
+Une liste vide, une lecture en cours et un échec ont des messages distincts.
+En cas d’échec, **Réessayer** relance la lecture ; les résultats connus restent visibles.
 
 ## Lecteur focalisé et Bibliothèque
 
@@ -35,7 +40,7 @@ qu’un seul cadre, ne précharge jamais un autre artefact, et se referme sur
 exactement la carte ou la vue détaillée d’origine. **Annotations** ouvre
 l’interface existante en tiroir compact.
 
-**Bibliothèque** ouvre le gestionnaire de ressources sur le même artefact :
+**Parcourir les artefacts** ouvre le gestionnaire de ressources sur le même artefact :
 l’option **Plus récent**, les filtres de type et de portée, la liste des
 ressources, la pagination, les épingles et les annotations. Il s’ouvre depuis la
 vue détaillée et depuis le lecteur focalisé ; **Lecture** revient au mode

@@ -2,8 +2,10 @@
 
 ## Open the original
 
-Select an artifact to expand it. The detail view keeps its date, source conversation
-and provenance visible. Use the source link to return to the original message.
+Select an artifact to expand it. The detail view puts actions first, then a short
+source summary. Expand **Details (7 fields)** for the full provenance, or choose
+**View session** in **⋯**. If an unavailable source cannot be previewed, retry or
+return to the list; actions that need the source are unavailable.
 
 ![Expanded artifact in OpenChamber with provenance](assets/host-preview.png)
 
@@ -36,7 +38,7 @@ between artifacts. **Annotations** opens the existing annotations UI as a compac
 drawer. The focused reader shows one preview frame and never preloads another
 artifact.
 
-**Library** opens the resource manager on the same artifact: latest filters,
+**Browse artifacts** opens the resource manager on the same artifact: latest filters,
 resource list, pagination, pins and annotations. It is reachable from the detail
 view and from the focused reader; **Reader** returns to the focused mode. The
 focused reader navigates only the loaded page; the Library keeps the full

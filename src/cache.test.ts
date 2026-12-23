@@ -35,12 +35,14 @@ test('UTF-8 chunks stay below the value limit and round-trip escaped Unicode met
 test('oldest sessions are evicted to keep the cache bounded, without changing sources', () => {
   const sessions = Array.from({ length: 10 }, (_, i) => session(i, 100));
   const snapshot = boundedSnapshot(sessions);
+  expect(snapshot.incomplete).toBe(true);
   expect(jsonBytes(snapshot)).toBeLessThanOrEqual(CACHE_BYTES);
   expect(snapshot.sessions[0].id).toBe('ses_9');
   expect(snapshot.sessions.length).toBeLessThan(sessions.length);
   expect(snapshot.sessions.some(s => s.id === 'ses_0')).toBe(false);
   expect(sessions[0].artifacts.length).toBe(100);
   expect(boundedSnapshot([session(20, 1000)]).sessions).toEqual([]);
+  expect(boundedSnapshot([session(21)]).incomplete).toBeUndefined();
 });
 
 test('two generations fit host quota with preferences, and obsolete/abandoned chunks are removed', async () => {

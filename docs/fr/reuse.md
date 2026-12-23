@@ -2,8 +2,11 @@
 
 ## Ouvrir un artefact
 
-Sélectionne une carte pour ouvrir son aperçu. Sa date, sa conversation et sa
-provenance restent visibles. Le lien source ramène au message d’origine.
+Sélectionne un artefact pour ouvrir son aperçu. La vue détaillée affiche d’abord
+les commandes et un résumé de la source. Déplie **Détails (7 champs)** pour la
+provenance complète, ou choisis **Voir la session** dans **⋯**. Si l’aperçu ne
+charge pas, réessaie ou retourne à la liste ; les actions qui exigent la source
+sont désactivées.
 
 ![Aperçu détaillé dans OpenChamber](../assets/host-preview.png)
 
@@ -37,7 +40,7 @@ ajouter/copier/télécharger/épingler, et précédent/suivant plus un curseur
 **Annotations** ouvre l’interface existante en tiroir compact. Le lecteur focalisé
 n’affiche qu’un seul cadre et ne précharge jamais un autre artefact.
 
-**Bibliothèque** ouvre le gestionnaire de ressources sur le même artefact :
+**Parcourir les artefacts** ouvre le gestionnaire de ressources sur le même artefact :
 filtres de dernière version, liste, pagination, épingles et annotations. Il
 s’ouvre depuis la vue détaillée et depuis le lecteur focalisé ; **Lecture** revient
 au mode focalisé. Le lecteur focalisé ne parcourt que la page chargée ; la
