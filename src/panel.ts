@@ -1,8 +1,8 @@
-import { connectHost, type HostReadyContext, type AttachIssueRequest } from '@openchamber/sdk';
+import { connectHost, type HostReadyContext, type AttachIssueRequest, type GuestMessageItem } from '@openchamber/sdk';
 import { applyHostReady, mountButton, mountMenu, mountSearchField, mountSelect } from '@openchamber/sdk/ui';
 import { fontCss, previewDocument, previewThemeMessage } from './preview';
 import { icon, type IconName } from './icons';
-import type { Library } from './library';
+import type { Library, MessageRender } from './library';
 import { locale, setLocale, t, type Language } from './locale';
 import { chunksFor, readCache, persistCache, withCacheLease } from './cache';
 import { ProjectIcons } from './project-icons';
@@ -36,6 +36,9 @@ let lastSync = 0, refreshing = false, fetching = false, pending = false, viewEpo
 let timer: ReturnType<typeof setTimeout>, searchTimer: ReturnType<typeof setTimeout>, contextTimer: ReturnType<typeof setTimeout>;
 let saveQueue = Promise.resolve(), pendingFocus = '', returnFocus: HTMLElement | null = null;
 let pendingItem: string | null = null;
+let messageVersion = 0;
+let renderedMessage = '';
+const messageRender = el('section', 'message-render');
 let modalVersion = 0, activePreview: HTMLIFrameElement | null = null;
 let detail: Item | null = null;
 let viewerState: ViewerState = { latest: true, scope: 'session', type: 'all' };
@@ -102,7 +105,7 @@ let settingsNode: HTMLButtonElement, refreshNode: HTMLButtonElement;
 // Bound source reads across thumbnails and the expanded preview, including resource chunks.
 let reads = 0; const waiters: (() => void)[] = [];
 async function request(path: string, body?: unknown) {
-  const source = /^\/(preview|resource|copy|download)\?/.test(path);
+  const source = /^\/(preview|resource|copy|download|message-renders)\?/.test(path);
   if (source) { if (reads >= 2) await new Promise<void>(resolve => waiters.push(resolve)); else reads++; }
   try {
     const response = await host.serviceRequest({ method: body === undefined ? 'GET' : 'POST', path, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -459,7 +462,7 @@ function updateLanguage() {
   if (dialog.open) { if (dialog.classList.contains('settings-dialog')) openSettings(); else if (dialog.classList.contains('viewer-dialog') && viewerSelected && !annotationEditor) void openViewer(viewerSelected, null, 'viewer', false, viewerMode); else if (detail) void openDetail(detail); }
 }
 async function refresh(force = false) {
-  if (refreshing || !mounted || !cacheReady) return;
+  if (refreshing || !mounted || !cacheReady || messageRender.isConnected) return;
   clearTimeout(timer); refreshing = true;
   try {
     if (force || settings.automatic && Date.now() - lastSync > 45_000) {
@@ -476,6 +479,7 @@ async function refresh(force = false) {
   if (pins.length) void loadPinRows();
 }
 function followContext() {
+  if (messageRender.isConnected) closeMessageRender();
   if (!mounted) return;
   closeDialog(); resetFilters(); result = null; viewEpoch++; version = ''; transferStatus.textContent = ''; clearThumbnails(); content.replaceChildren(); rerender();
   clearTimeout(contextTimer); contextTimer = setTimeout(() => void loadIndex(), 0);
@@ -575,7 +579,7 @@ async function bytes(resource: { key: string; mime: string; size: number }, curr
 }
 async function dataUrl(blob: Blob): Promise<string> { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error('Image illisible.')); reader.readAsDataURL(blob); }); }
 function iframe(root: HTMLElement, html: string, title: string, expanded: boolean, answer: unknown = null, mini = false) {
-  const frame = document.createElement('iframe'); frame.title = title; frame.setAttribute('sandbox', 'allow-scripts'); frame.referrerPolicy = 'no-referrer'; frame.srcdoc = previewDocument(html, context, answer);
+  const frame = pageFrame(html, title, answer);
   frame.className = expanded ? 'page-frame' : mini ? 'mini-frame' : 'thumbnail-frame'; if (!expanded) { frame.tabIndex = -1; frame.setAttribute('aria-hidden', 'true'); }
   root.replaceChildren(frame);
   if (expanded) {
@@ -598,13 +602,28 @@ function iframe(root: HTMLElement, html: string, title: string, expanded: boolea
     frameSizes.observe(root);
   }
 }
+function pageFrame(html: string, title: string, answer: unknown) {
+  const frame = document.createElement('iframe'); frame.className = 'page-frame'; frame.title = title;
+  frame.setAttribute('sandbox', 'allow-scripts'); frame.referrerPolicy = 'no-referrer';
+  frame.srcdoc = previewDocument(html, context, answer);
+  return frame;
+}
+type PagePreview = Extract<Awaited<ReturnType<Library['preview']>>, { kind: 'page' }>;
+async function inlineImages(preview: PagePreview, current: () => boolean) {
+  let html = preview.html;
+  for (const image of preview.images) {
+    if (!current()) return html;
+    const source = await dataUrl(await bytes(image, current));
+    html = html.split(image.source).join(source);
+  }
+  return html;
+}
 async function display(root: HTMLElement, item: Item, expanded: boolean, mini = false) {
   const version = expanded ? modalVersion : mini ? miniVersion : generation, epoch = root.dataset.epoch;
   const current = () => root.isConnected && version === (expanded ? modalVersion : mini ? miniVersion : generation) && (expanded || mini || active.has(root) && root.dataset.epoch === epoch);
   const preview = await request('/preview?id=' + item.id); if (!current()) return;
   if (preview.kind === 'page') {
-    let html = preview.html;
-    for (const image of preview.images) { if (!current()) return; const source = await dataUrl(await bytes(image, current)); html = html.split(image.source).join(source); }
+    const html = await inlineImages(preview, current);
     if (!current()) return; iframe(root, html, item.title, expanded, preview.answer, mini);
     if (expanded && preview.missing.length) root.append(el('p', 'source-note', t('{count} image(s) source indisponible(s).', { count: preview.missing.length })));
   } else if (item.kind === 'image') {
@@ -614,6 +633,67 @@ async function display(root: HTMLElement, item: Item, expanded: boolean, mini = 
     const text = await (await bytes(preview.resource, current)).text(); if (!current()) return;
     if (['HTML', 'HTM'].includes(item.format)) iframe(root, text, item.title, expanded, null, mini); else root.replaceChildren(el('pre', 'document-text', text));
   } else root.replaceChildren(el('p', 'source-note', t('Fichier {format} disponible. Ouvre sa session pour utiliser le lecteur natif.', { format: item.format })));
+}
+function closeMessageRender() {
+  messageVersion++;
+  renderedMessage = '';
+  messageRender.remove();
+  messageRender.replaceChildren();
+  if (mounted) { header.querySelector('button')?.focus(); void refresh(); } else initializeGallery();
+}
+async function openMessageRender(item: GuestMessageItem) {
+  const path = '/message-renders?' + new URLSearchParams({ session: item.sessionId, message: item.messageId });
+  if (renderedMessage === path) return;
+  renderedMessage = path;
+  if (dialog.open) closeDialog();
+  const version = ++messageVersion;
+  const current = () => !disposed && version === messageVersion;
+  const bar = el('header', 'message-render-bar'), body = el('div', 'message-render-body');
+  const back = button(t('Retour à la galerie'), closeMessageRender, 'plain-button');
+  bar.append(back); messageRender.replaceChildren(bar, body);
+  if (!messageRender.isConnected) app.prepend(messageRender);
+  const status = (text: string, error = false) => {
+    const note = el('p', error ? 'error' : 'notice', t(text));
+    note.setAttribute('role', error ? 'alert' : 'status');
+    body.replaceChildren(note);
+  };
+  const loading = () => status('Chargement de l’aperçu…');
+  const error = () => status('Impossible de lire le rendu de ce message.', true);
+  back.focus();
+  loading();
+  try {
+    const renders: MessageRender[] = await request(path);
+    if (!current()) return;
+    if (!renders.length) { status('Aucun rendu dans ce message.'); return; }
+    const show = async (render: MessageRender) => {
+      choose.hidden = true;
+      back.focus();
+      loading();
+      try {
+        const preview: PagePreview = await request(path + '&' + new URLSearchParams({ part: render.id }));
+        const html = await inlineImages(preview, current);
+        if (!current()) return;
+        body.replaceChildren(pageFrame(html, render.title, preview.answer));
+        if (preview.missing.length) body.append(el('p', 'source-note', t('{count} image(s) source indisponible(s).', { count: preview.missing.length })));
+      } catch (failure) {
+        if (current()) {
+          if (failure instanceof Error && failure.message === t('Ce rendu n’est plus disponible.')) status('Ce rendu n’est plus disponible.', true);
+          else error();
+        }
+      } finally { if (current()) choose.hidden = renders.length < 2; }
+    };
+    const menu = () => {
+      choose.hidden = true;
+      const heading = el('h2', '', t('Choisir un rendu')); heading.tabIndex = -1;
+      const options = el('div', 'message-render-choices');
+      for (const render of renders) mountButton(options, { label: render.title, variant: 'outline', onClick: () => void show(render) });
+      body.replaceChildren(heading, options);
+      heading.focus();
+    };
+    const choose = button(t('Afficher les rendus du message'), menu, 'plain-button'); choose.hidden = true;
+    bar.append(choose);
+    if (renders.length === 1) await show(renders[0]); else menu();
+  } catch { if (current()) error(); }
 }
 function renderStatusChrome() {
   if (!statusMounted) return;
@@ -1302,8 +1382,13 @@ async function openPendingItem() {
   } catch (error) { report(error); }
 }
 host.onItem(item => {
+  if (context?.surface === 'panel' && item?.kind === 'message' && context.session?.id === item.sessionId && item.action === 'open-message-render' && item.role === 'assistant') {
+    void openMessageRender(item);
+    return;
+  }
   const reference = readReference(item && 'data' in item ? item.data : null);
   if (!reference) return;
+  if (messageRender.isConnected) closeMessageRender();
   pendingItem = reference.artifactId; pendingAnnotation = reference.annotationId ?? null; void openPendingItem();
 });
 window.addEventListener('message', event => {
@@ -1329,8 +1414,18 @@ host.onReady(ready => {
     return;
   }
   updateLanguage();
-  if (mounted) { if (changed) followContext(); else if (themeChanged) { rerender(); renderSpaces(projectMenu); } for (const frame of app.querySelectorAll('iframe')) frame.contentWindow?.postMessage(previewThemeMessage(ready), '*'); return; }
-  if (initialized) return; initialized = true;
+  for (const frame of app.querySelectorAll('iframe')) frame.contentWindow?.postMessage(previewThemeMessage(ready), '*');
+  if (mounted || messageRender.isConnected) {
+    if (changed) followContext();
+    else if (mounted && themeChanged) { rerender(); renderSpaces(projectMenu); }
+    return;
+  }
+  // The SDK emits the initial item right after ready.
+  queueMicrotask(initializeGallery);
+});
+function initializeGallery() {
+  if (initialized || messageRender.isConnected) return;
+  initialized = true;
   void (async () => {
     let storageError: unknown;
     try {
@@ -1345,6 +1440,7 @@ host.onReady(ready => {
     } catch { viewerState = { latest: true, scope: context.session ? 'session' : 'all', type: 'all' }; }
     try { pins = await readPins(host.storage); } catch { pins = []; }
     try { pinRefresh = pinPreference(await host.storage.get(PIN_REFRESH_KEY)); } catch { pinRefresh = { periodic: true }; }
+    if (messageRender.isConnected) { initialized = false; return; }
     updateLanguage(); scope = context.session ? 'session' : 'all'; mount(); renderPinned();
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) { errorLine.textContent = t('Cette version de la galerie fonctionne sur l’instance locale OpenChamber.'); return; }
     try {
@@ -1364,4 +1460,4 @@ host.onReady(ready => {
     cacheReady = true;
     await refresh(true); void persistWhenSettled(); await openPendingItem(); if (storageError) report(Error('Préférences indisponibles ; réglages par défaut utilisés.'));
   })();
-});
+}

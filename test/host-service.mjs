@@ -9,6 +9,7 @@ assert(process.env.OPENCHAMBER_PACKAGE && process.argv[2], 'Set OPENCHAMBER_PACK
 const host = resolve(process.env.OPENCHAMBER_PACKAGE), folder = resolve(process.argv[2]);
 const hostManifest = JSON.parse(await readFile(join(host, 'package.json'), 'utf8'));
 assert.equal(hostManifest.name, '@openchamber/web');
+const serverFolder = hostManifest.main.startsWith('./build/server/') ? 'build/server' : 'server';
 const manifest = JSON.parse(await readFile(join(folder, 'package.json'), 'utf8'));
 const home = await mkdtemp(join(tmpdir(), 'gallery-host-service-'));
 process.env.HOME = home;
@@ -17,14 +18,14 @@ process.env.XDG_DATA_HOME = join(home, 'data');
 process.env.XDG_CACHE_HOME = join(home, 'cache');
 let service;
 try {
-  const { inspectGuestPackage } = await import(pathToFileURL(join(host, 'server/lib/guests/catalog.js')).href);
+  const { inspectGuestPackage } = await import(pathToFileURL(join(host, serverFolder, 'lib/guests/catalog.js')).href);
   const result = await inspectGuestPackage(folder, { openchamberVersion: hostManifest.version });
   assert.equal(result.ok, true, JSON.stringify(result));
   const guest = result.guest;
   assert.equal(guest.id, 'artifact-gallery');
   assert.equal(guest.version, manifest.version);
   assert.equal(guest.service.runtime, 'host');
-  service = await import(pathToFileURL(join(host, 'server/lib/guests/service.js')).href);
+  service = await import(pathToFileURL(join(host, serverFolder, 'lib/guests/service.js')).href);
   service.beginGuestServiceHost({ registryDir: join(home, 'services') });
   const request = { guestId: guest.id, packageRoot: folder, service: guest.service, persistPath: join(home, 'settings.json'), method: 'GET', path: '/health', granted: ['service'] };
   await assert.rejects(service.proxyGuestServiceRequest({ ...request, granted: [] }), { code: 'NO_SERVICE' });

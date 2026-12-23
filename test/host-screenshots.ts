@@ -16,7 +16,8 @@ const { guestFramePolicy } = await import(pathToFileURL(hostRequire.resolve('@op
 const { chromium } = await import(process.env.PLAYWRIGHT_PATH!);
 const root = resolve(import.meta.dir, '..'), output = resolve(process.env.GALLERY_TEST_OUTPUT || join(root, 'test-results', `host-${hostVersion}`));
 const manifest = await Bun.file(join(root, 'package.json')).json();
-const { inspectGuestPackage, toPublicGuest } = await import(pathToFileURL(join(host, 'server/lib/guests/catalog.js')).href);
+const serverFolder = hostManifest.main.startsWith('./build/server/') ? 'build/server' : 'server';
+const { inspectGuestPackage, toPublicGuest } = await import(pathToFileURL(join(host, serverFolder, 'lib/guests/catalog.js')).href);
 const inspected = await inspectGuestPackage(root, { openchamberVersion: hostVersion });
 assert.equal(inspected.ok, true, JSON.stringify(inspected));
 await mkdir(output, { recursive: true });
@@ -32,6 +33,33 @@ const demos = [
 const now = Date.UTC(2026, 9, 28, 15), location = { directory: '/demo/studio', project: { id: 'studio', directory: '/demo/studio' } };
 const items = demos.map(([title, sessionTitle, project], i) => ({ id: String(i).padStart(64, '0'), title, sessionTitle, sessionId: `ses_demo${i}`, messageId: `msg_demo${i}`, directory: `/demo/${project}`, createdAt: now - i * 3600000, origin: 'render.page', kind: 'page', format: 'HTML' }));
 const sessions = items.map(item => ({ id: item.sessionId, title: item.sessionTitle, projectID: item.directory.split('/').pop(), location: { ...location, directory: item.directory }, time: { created: item.createdAt, updated: item.createdAt }, agent: 'build', model: { providerID: 'demo', id: 'demo' } }));
+const renderCases = new Map([
+  [items[1].sessionId, [['Only render', '<h1>Only render</h1><button onclick="this.textContent=\'Changed\'">Change</button>']]],
+  [items[3].sessionId, []],
+  [items[5].sessionId, [['First render', '<h1>First render</h1>'], ['Second render', '<h1>Second render</h1>']]],
+]);
+const renderMessageId = (sessionId: string) => 'msg_rendercase_' + sessionId;
+function renderMessage(sessionId: string) {
+  return {
+    id: renderMessageId(sessionId), type: 'assistant', time: { created: now - 1000, completed: now }, agent: 'build', model: { providerID: 'demo', id: 'demo' }, finish: 'stop', cost: 0,
+    tokens: { input: 100, output: 50, reasoning: 0, cache: { read: 0, write: 0 } },
+    content: [
+      { id: 'part_text', type: 'text', text: 'Read this reply beside the chat.', time: { created: now - 1000, completed: now } },
+      ...renderCases.get(sessionId)!.map(([title, html], index) => ({
+        id: `part_${index}`, type: 'tool', name: 'openchamber_render',
+        time: { created: now - 900, ran: now - 850, completed: now - 800 },
+        state: { status: 'completed', input: { action: 'render.page', parameters: { title, html } }, content: [{ type: 'text', text: 'Rendered.' }], metadata: { openchamber: { ok: true } } },
+      })),
+    ],
+  };
+}
+const messageReads: string[] = [];
+const targeted = new Library(async () => async path => {
+  messageReads.push(path);
+  const sessionId = path.split('/')[3];
+  assert(renderCases.has(sessionId) && path.endsWith('/message/' + renderMessageId(sessionId)), path);
+  return { data: renderMessage(sessionId) };
+});
 const library = new Library();
 library.projects = projects.map(p => ({ id: p.id, name: p.name, directory: p.path }));
 for (const item of items) library.sessions.set(item.sessionId, { id: item.sessionId, title: item.sessionTitle, directory: item.directory, projectId: null, updated: 1, artifacts: [{ ...item, position: 0, partId: 'fixture' }] } as any);
@@ -61,6 +89,7 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req, serv
   if (p.endsWith('/frame-grant')) return json({ grant: 'showcase', expiresAt: Date.now() + 3600000 });
   if (p.endsWith('/service/request')) {
     const request = await req.json(), path = new URL(request.path, url.origin), index = items.findIndex(item => item.id === path.searchParams.get('id'));
+    if (path.pathname === '/message-renders') return json({ status: 200, body: JSON.stringify(await targeted.messageRenders(path.searchParams)) });
     const html = index < 0 ? '' : `<style>body{padding:30px}h1{font-size:26px;margin:0 0 24px}h2{font-size:20px}.oc-box{padding:20px}.stats,.swatches{display:flex;gap:16px}.stats>div{flex:1}strong{font-size:44px}.swatches>div{padding:50px 20px;color:#fff;flex:1;border-radius:9px}.flow{display:flex;align-items:center;gap:12px}.flow>div{flex:1}</style>${demos[index][3]}`;
     return json({ status: 200, body: JSON.stringify(path.pathname === '/cache-lock' ? { acquired: true } : path.pathname === '/cache' ? request.method === 'POST' ? { ok: true } : { running: false, snapshot: library.snapshot() } : path.pathname === '/index' ? library.index(path.searchParams) : path.pathname === '/item' ? library.item(path.searchParams.get('id')!) : path.pathname === '/preview' ? { kind: 'page', html, images: [], missing: [] } : { ok: true }) });
   }
@@ -85,7 +114,7 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req, serv
   if (p === '/api/sessions/status') return json({ sessions: {}, serverTime: Date.now() });
   if (/^\/api\/session\/ses_demo\d$/.test(p)) return wire(sessions.find(s => s.id === p.split('/').pop()));
   if (/^\/api\/session\/ses_demo\d\/message$/.test(p)) return wire([
-    { id: 'msg_demoassistant', type: 'assistant', time: { created: now - 1000, completed: now }, agent: 'build', model: { providerID: 'demo', id: 'demo' }, finish: 'stop', cost: 0, tokens: { input: 100, output: 50, reasoning: 0, cache: { read: 0, write: 0 } }, content: [{ id: 'part_demo', type: 'text', text: 'The release checklist is ready. You can find it in the gallery alongside the service map and color studies.\n\nOpen an artifact to review it, or add its reference to your next message.', time: { created: now - 1000, completed: now } }] },
+    renderCases.has(p.split('/')[3]) ? renderMessage(p.split('/')[3]) : { id: 'msg_demoassistant', type: 'assistant', time: { created: now - 1000, completed: now }, agent: 'build', model: { providerID: 'demo', id: 'demo' }, finish: 'stop', cost: 0, tokens: { input: 100, output: 50, reasoning: 0, cache: { read: 0, write: 0 } }, content: [{ id: 'part_demo', type: 'text', text: 'The release checklist is ready. You can find it in the gallery alongside the service map and color studies.\n\nOpen an artifact to review it, or add its reference to your next message.', time: { created: now - 1000, completed: now } }] },
     { id: 'msg_demouser', type: 'user', text: 'Let’s bring the release materials together. What is ready to review?', time: { created: now - 2000 }, files: [] },
   ]);
   if (/^\/api\/session\/ses_demo\d\//.test(p)) return wire([]);
@@ -118,27 +147,78 @@ async function thumbnails(panel: any) {
 // OpenChamber 2.5.3 marks the drag wrapper aria-disabled when no folder accepts the session.
 // The row still opens normally, so bypass Playwright's inherited-disabled actionability check.
 const openDemoSession = (page: any) => page.getByRole('button', { name: 'Shipping the next version', exact: true }).click({ force: true });
+const galleryFrame = (root: any) => root.locator('iframe[title="Artifact Gallery"]:not([aria-label="Work status"] iframe)');
+async function galleryContent(frame: any) {
+  const content = frame.contentFrame();
+  return await frame.getAttribute('srcdoc') === null ? content : content.frameLocator('iframe[src$="/panel/index.html"]');
+}
 async function capture(page: any, name: string) {
   for (const frame of page.frames()) {
-    await frame.locator('body').evaluate(() => document.fonts.ready);
-    assert.doesNotMatch(await frame.locator('body').innerText(), /\b(error|failed|unavailable)\b|could not initialize|lecture impossible|connexion indisponible/i);
-    assert.deepEqual((await frame.locator('[role="alert"]:visible').allTextContents()).filter(text => text.trim()), []);
+    try {
+      await frame.locator('body').evaluate(() => document.fonts.ready);
+      assert.doesNotMatch(await frame.locator('body').innerText(), /\b(error|failed|unavailable)\b|could not initialize|lecture impossible|connexion indisponible/i);
+      assert.deepEqual((await frame.locator('[role="alert"]:visible').allTextContents()).filter(text => text.trim()), []);
+    } catch (error) { if (!frame.isDetached()) throw error; }
   }
   assert.deepEqual(sends, [], 'Adding a reference must not send a message');
   await page.screenshot({ path: join(output, `host-${name}.png`), animations: 'disabled' });
 }
+async function checkMessageAction(browser: any, errors: string[]) {
+  const openRender = async (item: typeof items[number]) => {
+    const chat = await browser.newContext({ viewport: { width: 1440, height: 960 }, timezoneId: 'UTC' });
+    await chat.route('**/*', route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
+    const chatPage = await chat.newPage();
+    chatPage.on('pageerror', e => errors.push(e.message));
+    await chatPage.goto(server.url.href);
+    const gallery = galleryFrame(chatPage);
+    await chatPage.getByRole('button', { name: item.sessionTitle, exact: true }).click({ force: true });
+    const message = chatPage.locator(`[data-message-id="${renderMessageId(item.sessionId)}"]`);
+    const text = message.getByText('Read this reply beside the chat.');
+    await text.waitFor();
+    assert.equal(await gallery.isVisible(), false, 'Gallery must start closed');
+    await text.hover();
+    await message.getByRole('button', { name: /more actions/i }).first().click();
+    await chatPage.getByRole('menuitem', { name: 'Open render beside chat', exact: true }).click();
+    const panel = await galleryContent(gallery);
+    const preview = panel.frameLocator('.message-render .page-frame');
+    return { chat, chatPage, gallery, text, panel, preview };
+  };
+  const single = await openRender(items[1]);
+  await single.preview.getByRole('heading', { name: 'Only render' }).waitFor();
+  const [chatBounds, panelBounds] = await Promise.all([single.text.boundingBox(), single.gallery.boundingBox()]);
+  assert(chatBounds && panelBounds && chatBounds.x < panelBounds.x, 'The gallery opens to the right of the still-visible chat');
+  await single.preview.getByRole('button', { name: 'Change', exact: true }).click();
+  await single.preview.getByRole('button', { name: 'Changed', exact: true }).waitFor();
+  await capture(single.chatPage, 'message-render');
+  await single.chat.close();
+  const empty = await openRender(items[3]);
+  await empty.panel.getByText('No render in this message.', { exact: true }).waitFor();
+  assert.equal(await empty.panel.locator('.page-frame:visible').count(), 0);
+  await empty.chat.close();
+  const multiple = await openRender(items[5]);
+  await multiple.panel.getByRole('heading', { name: 'Choose a render' }).waitFor();
+  assert.deepEqual(await multiple.panel.locator('.message-render-choices button').allTextContents(), ['First render', 'Second render']);
+  await capture(multiple.chatPage, 'message-render-picker');
+  await multiple.panel.getByRole('button', { name: 'Second render', exact: true }).click();
+  await multiple.preview.getByRole('heading', { name: 'Second render' }).waitFor();
+  assert.deepEqual(messageReads, [1, 1, 3, 5, 5].map(i => `/api/session/ses_demo${i}/message/${renderMessageId(`ses_demo${i}`)}`));
+  await multiple.chat.close();
+  console.log('Message action passed: one render, panel initially closed, no render notice, two renders in order and exact selection.');
+}
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, headless: true });
+  const errors: string[] = [];
+  await checkMessageAction(browser, errors);
   const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, timezoneId: 'UTC', colorScheme: 'dark' });
   await context.route('**/*', route => new URL(route.request().url()).origin === server.url.origin ? route.continue() : route.abort());
-  const page = await context.newPage(), errors: string[] = [];
+  const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(server.url.href);
   await openDemoSession(page);
   await page.getByRole('button', { name: 'Artifact Gallery', exact: true }).first().waitFor();
   await page.getByRole('button', { name: 'Artifact Gallery', exact: true }).first().click();
-  const panel = page.getByRole('main').frameLocator('iframe[title="Artifact Gallery"]');
+  const panel = await galleryContent(galleryFrame(page.getByRole('main')));
   await panel.getByRole('button', { name: 'All', exact: true }).click();
   await panel.locator('.artifact').first().waitFor();
   await panel.locator('body').evaluate(() => document.fonts.ready);
@@ -168,14 +248,10 @@ try {
   await panel.getByRole('button', { name: 'Close', exact: true }).click();
   await panel.getByRole('button', { name: 'Add Release checklist to message', exact: true }).click();
   await openDemoSession(page);
+  const referenceLines = () => document.body.innerText.split('\n').filter(line => /^Release checklist\s+Studio$/.test(line.trim()));
+  await page.waitForFunction(() => document.body.innerText.split('\n').some(line => /^Release checklist\s+Studio$/.test(line.trim())));
   await page.getByRole('textbox').first().fill('Use this checklist to plan the final review.');
-  const chip = page.getByRole('button', { name: 'Release checklist Studio', exact: true });
-  await chip.waitFor();
-  assert.equal(await chip.count(), 1);
-  const chipText = await chip.innerText();
-  assert.match(chipText, /Release checklist/);
-  assert.match(chipText, /Studio/);
-  assert.doesNotMatch(chipText, /A-\d{4,}/);
+  assert.equal((await page.evaluate(referenceLines)).length, 1);
   assert.equal(await page.getByRole('textbox').first().innerText(), 'Use this checklist to plan the final review.');
   await capture(page, 'reuse');
   await context.close();
@@ -186,7 +262,7 @@ try {
   await lightPage.goto(server.url.href);
   await openDemoSession(lightPage);
   await lightPage.getByRole('button', { name: 'Artifact Gallery', exact: true }).first().click();
-  const lightPanel = lightPage.getByRole('main').frameLocator('iframe[title="Artifact Gallery"]');
+  const lightPanel = await galleryContent(galleryFrame(lightPage.getByRole('main')));
   await lightPanel.getByRole('button', { name: 'All', exact: true }).click();
   await lightPanel.locator('.artifact').first().waitFor();
   await thumbnails(lightPanel);

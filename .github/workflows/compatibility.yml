@@ -49,8 +49,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/host"
           npm pack "@openchamber/web@$HOST_VERSION" --ignore-scripts --pack-destination "$RUNNER_TEMP/host" --json > "$RUNNER_TEMP/host/pack.json"
           tar -xzf "$RUNNER_TEMP/host/$(node -p "require('$RUNNER_TEMP/host/pack.json')[0].filename")" -C "$RUNNER_TEMP/host"
-          SDK_VERSION=$(node -p "require('$RUNNER_TEMP/host/package/package.json').dependencies['@openchamber/sdk']")
-          npm install --prefix "$RUNNER_TEMP/host" --no-package-lock --no-save --ignore-scripts "@openchamber/sdk@$SDK_VERSION"
+          MANIFEST="$RUNNER_TEMP/host/package/package.json"
+          if [[ -d "$RUNNER_TEMP/host/package/build/server" ]]; then
+            mapfile -t HOST_DEPENDENCIES < <(node -p 'Object.entries(require(process.argv[1]).dependencies).map(([name, version]) => `${name}@${version}`).join("\n")' "$MANIFEST")
+            npm install --prefix "$RUNNER_TEMP/host" --no-package-lock --no-save --ignore-scripts "${HOST_DEPENDENCIES[@]}"
+          else
+            SDK_VERSION=$(node -p 'require(process.argv[1]).dependencies["@openchamber/sdk"]' "$MANIFEST")
+            npm install --prefix "$RUNNER_TEMP/host" --no-package-lock --no-save --ignore-scripts "@openchamber/sdk@$SDK_VERSION"
+          fi
           npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock --no-save --ignore-scripts playwright@1.62.1
           node "$RUNNER_TEMP/browser/node_modules/playwright/cli.js" install --with-deps chromium
           echo "OPENCHAMBER_PACKAGE=$RUNNER_TEMP/host/package" >> "$GITHUB_ENV"

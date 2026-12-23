@@ -18,6 +18,15 @@ Saved answers in old interactive pages remain readable. Expired requests cannot
 be submitted again. Previews read the source at opening time, so removed or moved
 files may no longer be available.
 
+## Open a render beside the chat
+
+On desktop, open an assistant message’s **⋯** menu and choose **Open render beside
+chat**. Artifact Gallery opens in the host’s side panel, on the right by default.
+If the message contains several HTML renders, choose one from the titles in
+message order. If it contains none, the panel says **No render in this message.**
+The panel reads the message directly, without relying on the gallery index.
+To answer a form, use the original render in the chat.
+
 ## Focused reader and Library
 
 **Full screen** opens the focused reader: the artifact alone, with its adaptive

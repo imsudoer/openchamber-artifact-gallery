@@ -18,6 +18,16 @@ Les anciennes réponses interactives restent lisibles, mais une demande expirée
 ne peut pas être soumise à nouveau. La source est relue à l’ouverture : une
 suppression ou un déplacement peut rendre l’aperçu indisponible.
 
+## Ouvrir un rendu à côté du chat
+
+Sur ordinateur, ouvre le menu **⋯** d’une réponse de l’assistant et choisis
+**Open render beside chat**. Artifact Gallery s’ouvre dans le panneau latéral,
+à droite par défaut. Si le message contient plusieurs rendus HTML, choisis un
+titre dans l’ordre du message. Sans rendu HTML, le panneau indique **Aucun rendu
+dans ce message.** Le panneau lit directement le message, sans
+passer par l’index de la galerie. Pour répondre à un formulaire, utilise le rendu
+d’origine dans le chat.
+
 ## Lecteur focalisé et Bibliothèque
 
 **Plein écran** ouvre le lecteur focalisé : l’artefact seul, avec sa marge

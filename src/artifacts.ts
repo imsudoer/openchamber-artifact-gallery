@@ -25,14 +25,20 @@ export function pathFromSource(source: string, directory: string | null): string
   } catch { return null; }
 }
 
-export function pageContent(part: any) {
+export function pageContent(part: any, includeRunning = false) {
   if (part?.type !== 'tool' || part.name !== 'openchamber_render') return null;
   const state = object(part.state), input = object(state.input);
-  const parameters = input.parameters && typeof input.parameters === 'object' ? input.parameters : input;
-  if (typeof parameters.html !== 'string' || !parameters.html.trim()) return null;
+  let parameters = input.parameters && typeof input.parameters === 'object' ? input.parameters : input;
+  // OpenChamber can recover a call serialized into the action string.
+  if (typeof parameters.html !== 'string' && typeof input.action === 'string' && input.action.startsWith('{')) {
+    try { const call = object(JSON.parse(input.action)); parameters = { ...call, ...object(call.parameters) }; }
+    catch { return null; }
+  }
+  if (typeof parameters.html !== 'string' || !parameters.html.trim() || typeof parameters.ui === 'string' && parameters.ui.trim()) return null;
   const meta = object(state.metadata?.openchamber);
   const interrupted = parameters.awaitAnswer === true && state.status === 'error';
-  if (!(state.status === 'completed' && meta.ok === true) && !interrupted) return null;
+  const running = includeRunning && state.status === 'running' && (parameters.awaitAnswer === true || state.metadata?.openchamber_render?.accepted === true);
+  if (!(state.status === 'completed' && meta.ok === true) && !interrupted && !running) return null;
   return {
     html: parameters.html,
     title: typeof parameters.title === 'string' && parameters.title.trim() ? titleText(parameters.title) : pageTitle(parameters.html),

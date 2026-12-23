@@ -78,6 +78,12 @@ test('compiled Node service restores chunked metadata under a shared lease witho
       const registration = join(home, '.local/state/opencode/service.json');
       await mkdir(join(registration, '..'), { recursive: true });
       await writeFile(registration, JSON.stringify({ id: crypto.randomUUID(), pid: process.pid, version: '2.2.0', url: hostOrigin }));
+      const renders = '/message-renders?session=ses_copy&message=msg_copy';
+      expect((await fetch(origin + renders)).status).toBe(401);
+      expect((await request('/message-renders?session=invalid&message=msg_copy')).status).toBe(400);
+      expect(await (await request(renders)).json()).toEqual([{ id: 'call_copy', title: 'Copied' }]);
+      expect(await (await request(renders + '&part=call_copy')).json()).toEqual({ kind: 'page', html: '<h1>Copied</h1>', answer: null, images: [], missing: [] });
+      expect((await request(renders + '&part=call_missing')).status).toBe(404);
       expect((await request('/sync', { projects: [project], hostOrigin })).status).toBe(202);
       await request('/cache');
       const index = await (await request('/index?scope=all&project=all&type=all&q=&page=1&size=12')).json();
