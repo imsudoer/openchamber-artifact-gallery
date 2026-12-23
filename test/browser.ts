@@ -303,6 +303,7 @@ try {
   assert.equal(await guest.locator('html').evaluate(node => node.scrollWidth <= node.clientWidth), true);
   await page.evaluate(() => { (window as any).locale = 'fr'; (window as any).ready(); });
   await guest.getByRole('button', { name: 'Ouvrir Budget.csv', exact: true }).click();
+  await guest.locator('.preview-dialog .document-text').waitFor();
   await frame.waitForFunction(() => document.querySelectorAll('.thumbnail-frame').length === 0);
   await guest.locator('.preview-dialog').getByRole('button', { name: 'Plus d’actions pour Budget.csv', exact: true }).click();
   await guest.getByRole('menuitem', { name: 'Voir la session', exact: true }).dispatchEvent('click');
