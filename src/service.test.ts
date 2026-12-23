@@ -19,8 +19,9 @@ test('compiled Node service restores chunked metadata under a shared lease witho
   const request = (path: string, body?: unknown) => fetch(origin + path, { method: body === undefined ? 'GET' : 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   try {
     let started = false;
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 200; i++) {
       try { if ((await request('/health')).ok) { started = true; break; } } catch {}
+      if (proc.exitCode !== null) throw Error(`Fixture service exited: ${await new Response(proc.stderr).text()}`);
       await new Promise(resolve => setTimeout(resolve, 25));
     }
     expect(started).toBe(true);
