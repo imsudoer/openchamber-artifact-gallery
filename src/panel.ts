@@ -38,7 +38,7 @@ let timer: ReturnType<typeof setTimeout>, searchTimer: ReturnType<typeof setTime
 let saveQueue = Promise.resolve(), pendingFocus = '', returnFocus: HTMLElement | null = null;
 let pendingItem: string | null = null;
 let messageVersion = 0;
-let renderedMessage = '';
+let renderedMessage: GuestMessageItem | null = null;
 const messageRender = el('section', 'message-render');
 let modalVersion = 0, activePreview: HTMLIFrameElement | null = null;
 let detail: Item | null = null;
@@ -522,7 +522,7 @@ async function refresh(force = false) {
   if (pins.length) void loadPinRows();
 }
 function followContext() {
-  if (messageRender.isConnected) closeMessageRender();
+  if (messageRender.isConnected && renderedMessage?.sessionId !== context.session?.id) closeMessageRender();
   if (!mounted) return;
   closeDialog(); resetFilters(); result = null; viewEpoch++; version = ''; indexError = ''; transferStatus.textContent = ''; rerender(true);
   clearTimeout(contextTimer); contextTimer = setTimeout(() => void loadIndex(), 0);
@@ -716,15 +716,15 @@ async function display(root: HTMLElement, item: Item, expanded: boolean, mini = 
 }
 function closeMessageRender() {
   messageVersion++;
-  renderedMessage = '';
+  renderedMessage = null;
   messageRender.remove();
   messageRender.replaceChildren();
   if (mounted) { header.querySelector('button')?.focus(); void refresh(); } else initializeGallery();
 }
 async function openMessageRender(item: GuestMessageItem) {
   const path = '/message-renders?' + new URLSearchParams({ session: item.sessionId, message: item.messageId });
-  if (renderedMessage === path) return;
-  renderedMessage = path;
+  if (renderedMessage?.sessionId === item.sessionId && renderedMessage.messageId === item.messageId) return;
+  renderedMessage = item;
   if (dialog.open) closeDialog();
   const version = ++messageVersion;
   const current = () => !disposed && version === messageVersion;
@@ -1496,7 +1496,7 @@ async function openPendingItem() {
   } catch (error) { report(error); }
 }
 host.onItem(item => {
-  if (context?.surface === 'panel' && item?.kind === 'message' && context.session?.id === item.sessionId && item.action === 'open-message-render' && item.role === 'assistant') {
+  if (context?.surface === 'panel' && item?.kind === 'message' && (!context.session || context.session.id === item.sessionId) && item.action === 'open-message-render' && item.role === 'assistant') {
     void openMessageRender(item);
     return;
   }

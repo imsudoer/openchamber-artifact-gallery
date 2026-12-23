@@ -257,10 +257,16 @@ try {
     const buttons = document.querySelectorAll('button[aria-label="Release checklist Studio"]');
     return buttons.length || document.body.innerText.split('\n').filter(line => /^Release checklist\s+Studio$/.test(line.trim())).length;
   };
-  await page.waitForFunction(referenceCount);
   const composer = page.getByRole('textbox').first();
   await composer.fill('Use this checklist to plan the final review.');
-  assert.equal(await page.evaluate(referenceCount), 1);
+  if (hostVersion === '2.5.2') {
+    const chip = page.getByRole('button', { name: 'Release checklist Studio', exact: true });
+    await chip.waitFor();
+    assert.equal(await chip.count(), 1);
+  } else {
+    await page.waitForFunction(referenceCount);
+    assert.equal(await page.evaluate(referenceCount), 1);
+  }
   assert.equal(await composer.evaluate(node => node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement ? node.value : node.innerText), 'Use this checklist to plan the final review.');
   await capture(page, 'reuse');
   await context.close();
