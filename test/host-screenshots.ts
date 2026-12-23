@@ -207,7 +207,8 @@ async function checkMessageAction(browser: any, errors: string[]) {
 }
 let browser;
 try {
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, headless: true });
+  // Extra Chromium switches, none by default. Only compatibility.yml sets them, for one job: see the note there.
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, headless: true, args: process.env.CHROMIUM_ARGS?.split(' ').filter(Boolean) });
   const errors: string[] = [];
   await checkMessageAction(browser, errors);
   const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, timezoneId: 'UTC', colorScheme: 'dark' });

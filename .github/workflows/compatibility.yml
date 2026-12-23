@@ -67,6 +67,20 @@ jobs:
       - name: Check the official service lifecycle
         run: node test/host-service.mjs "$RUNNER_TEMP/gallery-package"
       - name: Check the official frontend with synthetic APIs
+        env:
+          # Candidate job only: turn off Chromium's separate process for sandboxed iframes.
+          # Why: with it on, Playwright 1.62.1 loses track of the gallery's nested frames and the
+          # message action check times out, although the screen shows the render.
+          # Runs 51374653309 (4 failures without the switch, 4 passes with it) and 51377937597
+          # (4 screen-coordinate clicks reach the panel's button with the default isolation).
+          # No longer covered here: the current host with the default process isolation, as the
+          # desktop app runs it. The baseline job keeps the default.
+          # Remove when a Playwright version passes the candidate job 4 times out of 4 without it.
+          # To check: on a throwaway branch, raise the playwright pin, delete this env block, then
+          # run `gh workflow run Compatibility --ref <branch>` 4 times.
+          # The list before IsolateSandboxedIframes is Playwright 1.62.1's own --disable-features:
+          # Chromium keeps only the last one, so it has to be repeated. Update it with the pin.
+          CHROMIUM_ARGS: ${{ matrix.track == 'candidate' && '--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,BoundaryEventDispatchTracksNodeRemoval,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion,IsolateSandboxedIframes' || '' }}
         run: bun test/host-screenshots.ts
       - name: Keep synthetic screenshots
         if: always()
