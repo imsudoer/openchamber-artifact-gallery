@@ -85,7 +85,12 @@ test('compiled Node service restores chunked metadata under a shared lease witho
       expect(await (await request(renders + '&part=call_copy')).json()).toEqual({ kind: 'page', html: '<h1>Copied</h1>', answer: null, images: [], missing: [] });
       expect((await request(renders + '&part=call_missing')).status).toBe(404);
       expect((await request('/sync', { projects: [project], hostOrigin })).status).toBe(202);
-      await request('/cache');
+      let cache = await (await request('/cache')).json();
+      for (let attempt = 0; cache.running && attempt < 100; attempt++) {
+        await Bun.sleep(25);
+        cache = await (await request('/cache')).json();
+      }
+      expect(cache.running).toBe(false);
       const index = await (await request('/index?scope=all&project=all&type=all&q=&page=1&size=12')).json();
       expect((await request('/index?scope=all&project=all&type=all&q=&page=1&size=12&latest=2')).status).toBe(400);
       const latest = await (await request('/index?scope=all&project=all&type=all&q=&page=1&size=12&latest=1')).json();
