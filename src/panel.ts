@@ -1,5 +1,5 @@
 import { connectHost, type HostReadyContext, type AttachIssueRequest, type GuestMessageItem } from '@openchamber/sdk';
-import { applyHostReady, mountButton, mountMenu, mountSearchField, mountSelect } from '@openchamber/sdk/ui';
+import { applyHostReady, mountButton, mountMenu, mountSearchField, mountSelect, type MenuProps } from '@openchamber/sdk/ui';
 import { fontCss, previewDocument, previewThemeMessage } from './preview';
 import { icon, type IconName } from './icons';
 import type { Library, MessageRender } from './library';
@@ -24,7 +24,7 @@ const fonts = document.createElement('style'); fonts.textContent = fontCss; docu
 const el = (tag: string, className = '', text = '') => { const node = document.createElement(tag); node.className = className; node.textContent = text; return node; };
 const button = (label: string, action: () => void, className = '') => { const node = document.createElement('button'); node.type = 'button'; node.className = className; node.textContent = label; node.onclick = action; return node; };
 const iconButton = (name: IconName, label: string, action: () => void, className = 'icon-button') => { const node = button('', action, className); node.setAttribute('aria-label', label); node.title = label; node.append(icon(name)); return node; };
-const kinds: Record<string, string> = { page: 'Pages inline', image: 'Images', document: 'Documents', table: 'Tableaux' };
+const kinds: Record<string, string> = { page: 'Pages rendues', image: 'Images', document: 'Documents', table: 'Tableaux' };
 const typeLabels: Record<string, string> = { page: 'Page', image: 'Image', document: 'Document', table: 'Tableau' };
 let context: HostReadyContext, initialized = false, mounted = false;
 let items: Item[] = [], spaces: NonNullable<Index['spaces']> = [], result: Index | null = null;
@@ -33,6 +33,7 @@ let settings: Preferences = { previews: 'visible', density: 'comfortable', pageS
 const projectIcons = new ProjectIcons(request);
 let iconProjects = new Set<string>();
 let lastSync = 0, refreshing = false, fetching = false, pending = false, viewEpoch = 0, version = '', generation = 0;
+let loadedView = -1, indexError = '';
 let timer: ReturnType<typeof setTimeout>, searchTimer: ReturnType<typeof setTimeout>, contextTimer: ReturnType<typeof setTimeout>;
 let saveQueue = Promise.resolve(), pendingFocus = '', returnFocus: HTMLElement | null = null;
 let pendingItem: string | null = null;
@@ -90,6 +91,7 @@ const miniHead = el('header', 'mini-head'), miniTitle = el('h2', 'mini-title'), 
 miniStatus.setAttribute('role', 'status'); miniStatus.setAttribute('aria-atomic', 'true');
 miniHead.append(miniTitle, miniActions); mini.append(miniHead, miniPreview, miniStatus);
 const notice = el('p', 'notice'), errorLine = el('p', 'error'), transferStatus = el('p', 'transfer-status'), content = el('section', 'content'), destination = el('p', 'destination'), footer = el('footer', 'gallery-footer'), lastRead = el('p', 'last-read');
+const indexNote = el('p', 'index-note');
 notice.setAttribute('role', 'status'); errorLine.setAttribute('role', 'alert'); transferStatus.setAttribute('role', 'status');
 errorLine.setAttribute('aria-atomic', 'true'); transferStatus.setAttribute('aria-live', 'polite'); transferStatus.setAttribute('aria-atomic', 'true');
 content.setAttribute('aria-label', 'Artefacts'); explorer.setAttribute('aria-label', 'Explorer les espaces');
@@ -104,13 +106,16 @@ let settingsNode: HTMLButtonElement, refreshNode: HTMLButtonElement;
 
 // Bound source reads across thumbnails and the expanded preview, including resource chunks.
 let reads = 0; const waiters: (() => void)[] = [];
+class GalleryRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly path: string) { super(message); }
+}
 async function request(path: string, body?: unknown) {
   const source = /^\/(preview|resource|copy|download|message-renders)\?/.test(path);
   if (source) { if (reads >= 2) await new Promise<void>(resolve => waiters.push(resolve)); else reads++; }
   try {
     const response = await host.serviceRequest({ method: body === undefined ? 'GET' : 'POST', path, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = typeof response.body === 'string' ? JSON.parse(response.body) : response.body;
-    if (response.status < 200 || response.status >= 300) throw Error(t(data?.error || 'Lecture impossible ({status}).', { status: response.status, count: CLIPBOARD_MAX }));
+    if (response.status < 200 || response.status >= 300) throw new GalleryRequestError(t(data?.error || 'Lecture impossible ({status}).', { status: response.status, count: CLIPBOARD_MAX }), response.status, path);
     return data;
   } finally { if (source) { const next = waiters.shift(); if (next) next(); else reads--; } }
 }
@@ -150,7 +155,7 @@ const pinnedPin = (artifactId: string) => pins.find(pin => pin.artifactId === ar
 /** The pin whose resource currently resolves to this row: its own artifact, or the pinned page title. */
 const pinForViewer = (item: Item) => pins.find(pin => resolvePin(pin, [item])?.id === item.id);
 /** A pin keeps its random local identity across refreshes and reopenings (ADR 0002). */
-async function togglePin(item: Item, control: HTMLButtonElement) {
+async function togglePin(item: Item, control?: HTMLButtonElement) {
   const existing = pinForViewer(item);
   try {
     if (existing) { await removePin(host.storage, existing.pinId); pins = pins.filter(pin => pin.pinId !== existing.pinId); }
@@ -164,9 +169,11 @@ async function togglePin(item: Item, control: HTMLButtonElement) {
     if (existing && miniPin === existing.pinId) { miniPin = null; miniSuppressed = true; miniVersion++; }
     pinRows = new Map([...pinRows].filter(([id]) => pinnedPin(id)));
     if (!existing) pinRows.set(item.id, item);
-    control.setAttribute('aria-pressed', String(!existing));
-    control.setAttribute('aria-label', t(existing ? 'Désépingler {title}' : 'Épingler {title}', { title: item.title }));
-    control.title = control.getAttribute('aria-label')!;
+    if (control) {
+      control.setAttribute('aria-pressed', String(!existing));
+      control.setAttribute('aria-label', t(existing ? 'Désépingler {title}' : 'Épingler {title}', { title: item.title }));
+      control.title = control.getAttribute('aria-label')!;
+    }
     renderPinned(); schedulePinRefresh();
     // The open viewer already re-read this source, so pinning it now has a truthful refresh date.
     if (viewerSelected?.id === item.id) { if (!existing) viewerLastRefresh = Date.now(); updateViewerChrome(item); }
@@ -304,28 +311,45 @@ function artifactActions(root: HTMLElement, item: Item, surface: 'card' | 'detai
     if (surface === 'card') { const node = iconButton(name, label, action, 'icon-button direct-action'); root.append(node); return node; }
     const node = button('', action, 'action-button'); node.title = label; node.append(icon(name), el('span', '', label)); root.append(node); return node;
   };
-  direct('copy', copyLabel(item), () => void copyArtifact(item, status, errors));
-  direct('download', t('Télécharger'), () => void downloadArtifact(item, status, errors));
+  const copy = direct('copy', copyLabel(item), () => void copyArtifact(item, status, errors));
+  const download = direct('download', t('Télécharger'), () => void downloadArtifact(item, status, errors));
   if (surface === 'detail') {
-    const maximize = direct('maximize', t('Plein écran'), () => void openViewer(item, maximize, 'detail'));
-    const library = direct('folder', t('Bibliothèque'), () => void openViewer(item, library, 'detail', false, 'library'));
+    const library = direct('folder', t('Parcourir les artefacts'), () => void openViewer(item, library, 'detail', false, 'library'));
   }
-  if (surface === 'card') return;
+  if (surface !== 'card') {
+    const { trigger } = artifactMenu(root, item, [{ id: 'session', label: t('Voir la session') }], () => void openSession(item));
+    trigger.dataset.focus = surface + ':menu';
+  }
+  return { copy, download };
+}
+function artifactMenu(root: HTMLElement, item: Item, items: MenuProps['items'], onSelect: MenuProps['onSelect']) {
   const label = t('Plus d’actions pour {title}', { title: item.title });
-  let trigger: HTMLButtonElement | null = null;
-  mountMenu(root, {
-    label, variant: 'ghost', size: 'sm',
-    items: [{ id: 'session', label: t('Voir la session') }],
-    onSelect: () => void openSession(item),
-  });
-  trigger = root.lastElementChild!.querySelector('button')!;
+  const menu = mountMenu(root, { label, variant: 'ghost', size: 'sm', items, onSelect });
+  const trigger = root.lastElementChild!.querySelector('button')!;
   trigger.classList.add('icon-button', 'overflow-trigger');
   trigger.setAttribute('aria-expanded', 'false');
   trigger.prepend(icon('more'));
   trigger.querySelector('span')?.classList.add('visually-hidden');
   trigger.title = label;
-  if (surface === 'detail') trigger.dataset.focus = 'detail:menu';
-  if (surface === 'viewer') trigger.dataset.focus = 'viewer:menu';
+  return { trigger, menu };
+}
+function panelRowActions(root: HTMLElement, item: Item) {
+  const options = () => [
+    { id: 'attach', label: t('Ajouter au message'), disabled: !context.session },
+    { id: 'pin', label: t(pinForViewer(item) ? 'Désépingler' : 'Épingler') },
+    { id: 'copy', label: copyLabel(item) },
+    { id: 'download', label: t('Télécharger') },
+    { id: 'space', label: t('Voir cet espace') },
+  ];
+  const { trigger, menu } = artifactMenu(root, item, options(), id => {
+    if (id === 'attach') void attach(item);
+    if (id === 'pin') void togglePin(item);
+    if (id === 'copy') void copyArtifact(item, transferStatus, errorLine);
+    if (id === 'download') void downloadArtifact(item, transferStatus, errorLine);
+    if (id === 'space') setProject(item.projectId);
+  });
+  trigger.dataset.focus = 'row-menu:' + item.id;
+  trigger.addEventListener('click', () => menu.update({ items: options() }), true);
 }
 const closeDialog = () => dialog.close();
 dialog.addEventListener('close', () => {
@@ -369,14 +393,15 @@ function rerender(contentToo = false) {
 }
 function changeView() {
   pendingFocus = focusKey();
-  viewEpoch++; version = ''; transferStatus.textContent = ''; clearThumbnails(); content.replaceChildren(el('p', 'source-note', t('Chargement des références…')));
-  rerender(); void loadIndex();
+  viewEpoch++; version = ''; indexError = ''; transferStatus.textContent = '';
+  rerender(true); void loadIndex();
 }
 function setScope(value: typeof scope) { scope = value; if (value === 'all') project = 'all'; resetFilters(); changeView(); }
 function setProject(value: string) { scope = 'all'; project = value; projectMenu.hidePopover(); resetFilters(); changeView(); }
+const allLabel = () => result?.incomplete ? 'Indexés' : 'Tout';
 function renderSpaces(root: HTMLElement) {
   root.replaceChildren(el('h2', '', t('Espaces')));
-  const choices = [{ id: 'all', name: t('Tout'), count: result?.context.total ?? 0 }, { id: 'chats', name: 'Chats', count: spaces.find(p => p.id === 'chats')?.count ?? 0 }, { id: 'projects', name: t('Tous les projets'), count: result?.context.projectsCount ?? 0 }, ...spaces.filter(p => p.id !== 'chats').map(p => ({ ...p, name: p.kind === 'unknown' ? t('Sources non classées') : p.name }))];
+  const choices = [{ id: 'all', name: t(allLabel()), count: result?.context.total ?? 0 }, { id: 'chats', name: 'Chats', count: spaces.find(p => p.id === 'chats')?.count ?? 0 }, { id: 'projects', name: t('Tous les projets'), count: result?.context.projectsCount ?? 0 }, ...spaces.filter(p => p.id !== 'chats').map(p => ({ ...p, name: p.kind === 'unknown' ? t('Projet non identifié') : p.name }))];
   for (const space of choices) {
     const node = button('', () => setProject(space.id), 'space-button');
     node.setAttribute('aria-label', t('Explorer {name}', { name: space.name })); node.setAttribute('aria-pressed', String(scope === 'all' && project === space.id));
@@ -402,12 +427,12 @@ function renderChrome() {
   app.dataset.surface = context.surface; app.dataset.density = settings.density;
   const activeSpace = result?.context.space, middle = activeSpace?.kind === 'chats' ? 'Chats' : 'Projet';
   scopes.replaceChildren();
-  for (const [id, label, count] of [['session', 'Session', result?.context.sessionCount], ['space', middle, result?.context.spaceCount], ['all', 'Tout', result?.context.total]] as const) {
+  for (const [id, label, count] of [['session', 'Session', result?.context.sessionCount], ['space', middle, result?.context.spaceCount], ['all', allLabel(), result?.context.total]] as const) {
     const node = button(t(label), () => setScope(id), 'scope-tab'); node.setAttribute('aria-label', t(label)); node.setAttribute('aria-pressed', String(scope === id));
     node.dataset.focus = 'scope:' + id;
     const number = el('span', 'scope-count', count === undefined ? '—' : String(count)); number.setAttribute('aria-hidden', 'true'); node.append(number); scopes.append(node);
   }
-  const name = scope === 'session' ? context.session?.title ?? t('Aucune session active') : scope === 'space' ? (activeSpace?.kind === 'unknown' ? t('Sources non classées') : activeSpace?.name) ?? t('Espace en cours de lecture') : project === 'all' ? t('Chats et projets') : project === 'projects' ? t('Tous les projets') : project === 'chats' ? 'Chats' : project === 'unknown' ? t('Sources non classées') : spaces.find(p => p.id === project)?.name ?? t('Espace indisponible');
+  const name = scope === 'session' ? context.session?.title ?? t('Aucune session active') : scope === 'space' ? (activeSpace?.kind === 'unknown' ? t('Projet non identifié') : activeSpace?.name) ?? t('Espace en cours de lecture') : project === 'all' ? t('Chats et projets') : project === 'projects' ? t('Tous les projets') : project === 'chats' ? 'Chats' : project === 'unknown' ? t('Projet non identifié') : spaces.find(p => p.id === project)?.name ?? t('Espace indisponible');
   const spaceNameNode = el('strong', '', name); spaceNameNode.title = name;
   scopeContext.replaceChildren(spaceNameNode, el('span', '', t(scope === 'all' ? 'Exploration libre' : 'Suit la session active')));
   exploreButton.hidden = scope !== 'all';
@@ -430,9 +455,9 @@ function mount() {
   search = mountSearchField(searchSlot, { value: '', label: 'Rechercher les artefacts', placeholder: 'Rechercher', onChange(value) { query = value.slice(0, 1000); search.update({ value: query }); page = 1; clearTimeout(searchTimer); searchTimer = setTimeout(changeView, 180); } });
   typePicker = mountSelect(typeSlot, { value: type, options: [{ id: 'all', label: 'Tous les types' }, ...Object.entries(kinds).map(([id, label]) => ({ id, label }))], onChange(value) { type = value; page = 1; typePicker.update({ value }); changeView(); } });
   typeSlot.querySelector('button')?.setAttribute('aria-label', 'Filtrer par type');
-  work.append(controls, pinned, ...(miniEnabled() ? [mini] : []), notice, errorLine, transferStatus, content); layout.append(explorer, work);
+  work.append(controls, pinned, ...(miniEnabled() ? [mini] : []), notice, indexNote, errorLine, transferStatus, content); layout.append(explorer, work);
   footer.append(destination, lastRead);
-  app.replaceChildren(header, scopes, scopeContext, layout, footer, projectMenu, dialog); mounted = true; renderChrome();
+  app.replaceChildren(header, scopes, scopeContext, layout, footer, projectMenu, dialog); mounted = true; rerender(true);
 }
 async function loadIndex() {
   if (fetching) { pending = true; return; }
@@ -440,21 +465,39 @@ async function loadIndex() {
   try {
     const next: Index = await request('/index?' + params);
     if (epoch !== viewEpoch) return;
-    result = next; version = next.version; page = next.page;
-    if (!next.unchanged) { items = next.artifacts ?? []; spaces = next.spaces ?? []; rerender(true); } else pendingFocus = '';
+    const coverageChanged = next.incomplete !== result?.incomplete, recovered = Boolean(indexError);
+    result = next; version = next.version; page = next.page; loadedView = epoch; indexError = '';
+    if (!next.unchanged) { items = next.artifacts ?? []; spaces = next.spaces ?? []; rerender(true); }
+    else if (!items.length || coverageChanged || recovered) rerender(!items.length);
+    else pendingFocus = '';
     const s = next.status;
     renderStatus();
     clearTimeout(timer);
     if (document.visibilityState === 'visible' && (s.running || settings.automatic)) timer = setTimeout(() => void refresh(), s.running ? 1500 : 15_000);
-  } catch (error) { if (epoch === viewEpoch) report(error); }
+  } catch (error) { if (epoch === viewEpoch) indexFailed(error); }
   finally { fetching = false; if (pending) { pending = false; void loadIndex(); } }
 }
 function renderStatus() {
-  if (!result) return;
-  const s = result.status;
-  notice.textContent = [t('{count} artefacts', { count: result.total }), t(settings.previews === 'manual' ? 'aperçus à la demande' : '6 aperçus maximum'), ...(s.running ? [t('collecte {done}/{total}', { done: s.done, total: s.total || '…' })] : []), ...(s.failed ? [t('{count} sessions non lues', { count: s.failed })] : [])].join(' · ');
-  errorLine.textContent = [s.error, result.warning, cacheWarning].filter(Boolean).map(message => t(message)).join(' · ');
+  const s = result?.status, rowsVisible = loadedView === viewEpoch && items.length > 0;
+  const settled = loadedView === viewEpoch && !s?.running && !indexReadError();
+  notice.textContent = result && (rowsVisible || settled) ? [
+    result.total === 1 ? t('1 artefact') : t('{count} artefacts', { count: result.total }),
+    ...(s?.running ? [t('collecte {done}/{total}', { done: s.done, total: s.total || '…' })] : []),
+    ...(s?.failed ? [t('{count} sessions non lues', { count: s.failed })] : []),
+  ].join(' · ') : '';
+  indexNote.hidden = !result?.incomplete;
+  indexNote.replaceChildren(el('strong', '', t('Index incomplet :')), ' ' + t('des sessions anciennes n’y sont pas.'));
+  errorLine.textContent = [rowsVisible ? indexReadError() : '', result?.warning, cacheWarning].filter(Boolean).map(message => t(message)).join(' · ');
   lastRead.textContent = lastSync ? t('Dernière lecture · {time}', { time: new Date(lastSync).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) }) : '';
+}
+function indexReadError() {
+  const s = result?.status;
+  return indexError || s?.error || (s && !s.running && s.failed ? t('{count} sessions non lues', { count: s.failed }) : '');
+}
+function indexFailed(error: unknown) {
+  indexError = error instanceof Error ? error.message : 'Connexion indisponible.';
+  renderStatus();
+  if (loadedView !== viewEpoch || !items.length) renderContent();
 }
 function updateLanguage() {
   if (!setLocale(context.locale, settings.language) || !mounted) return;
@@ -474,14 +517,14 @@ async function refresh(force = false) {
       void persistWhenSettled();
     }
     await loadIndex();
-  } catch (error) { report(error); }
+  } catch (error) { indexFailed(error); }
   finally { refreshing = false; }
   if (pins.length) void loadPinRows();
 }
 function followContext() {
   if (messageRender.isConnected && renderedMessage?.sessionId !== context.session?.id) closeMessageRender();
   if (!mounted) return;
-  closeDialog(); resetFilters(); result = null; viewEpoch++; version = ''; transferStatus.textContent = ''; clearThumbnails(); content.replaceChildren(); rerender();
+  closeDialog(); resetFilters(); result = null; viewEpoch++; version = ''; indexError = ''; transferStatus.textContent = ''; rerender(true);
   clearTimeout(contextTimer); contextTimer = setTimeout(() => void loadIndex(), 0);
 }
 document.addEventListener('visibilitychange', () => {
@@ -533,38 +576,75 @@ function typeBadge(item: Item) {
 }
 function renderContent() {
   clearThumbnails(); content.replaceChildren();
-  if (!items.length) {
-    const filtered = query || type !== 'all', empty = el('div', 'empty');
-    empty.append(el('h2', '', t(filtered ? 'Aucun artefact ne correspond' : scope === 'session' ? 'Cette session n’a pas encore d’artefact' : 'Pas encore d’artefact ici')), el('p', '', t(filtered ? 'Essaie un autre type ou mot-clé.' : 'Élargis la portée pour retrouver un autre livrable.')));
-    mountButton(empty, { label: t(filtered ? 'Effacer les filtres' : scope === 'session' ? result?.context.space.kind === 'chats' ? 'Voir Chats' : 'Voir le projet' : 'Voir tout'), size: 'sm', variant: 'outline', onClick: () => { if (filtered) { resetFilters(); changeView(); } else setScope(scope === 'session' ? 'space' : 'all'); } }); content.append(empty); return;
-  }
+  if (loadedView !== viewEpoch || !items.length) { renderIndexState(); return; }
+  const rowMode = context.surface === 'panel';
   let day = '', grid: HTMLElement;
   for (const item of items) {
     const date = new Date(item.createdAt), label = dateLabel(date);
     if (label !== day) { day = label; const group = el('section', 'day-section'), head = el('header', 'day-heading'); head.append(el('h2', '', label), el('span', '', date.toLocaleDateString(locale))); grid = el('div', 'grid'); group.append(head, grid); content.append(group); }
     const card = el('article', 'artifact'), open = button('', () => void openDetail(item), 'artifact-open'), thumb = el('div', 'thumbnail');
     card.dataset.id = item.id; open.dataset.focus = 'card:' + item.id;
-    thumb.dataset.id = item.id; thumb.dataset.format = item.format; thumb.append(el('span', 'placeholder', item.format)); open.setAttribute('aria-label', t('Ouvrir {title}', { title: item.title })); open.append(thumb, el('span', 'artifact-title', item.title)); open.title = item.title;
-    const meta = el('div', 'artifact-meta'), time = document.createElement('time'); time.dateTime = date.toISOString(); time.textContent = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }); time.title = date.toLocaleString(locale);
+    thumb.dataset.id = item.id; thumb.dataset.format = item.format; thumb.append(el('span', 'placeholder', item.format)); open.setAttribute('aria-label', t('Ouvrir {title}', { title: item.title })); open.title = item.title;
+    const title = el('span', 'artifact-title', item.title);
+    const meta = el(rowMode ? 'span' : 'div', 'artifact-meta'), time = document.createElement('time'); time.dateTime = date.toISOString(); time.textContent = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }); time.title = date.toLocaleString(locale);
     const session = el('span', '', item.sessionTitle); session.title = item.sessionTitle; meta.append(typeBadge(item), time, session);
-    const foot = el('div', 'artifact-foot'), source = button(spaceName(item), () => setProject(item.projectId), 'artifact-project'), actions = el('div', 'artifact-actions');
-    source.title = source.textContent ?? '';
-    const add = iconButton('plus', t('Ajouter {title} au message', { title: item.title }), () => void attach(item), 'icon-button quick-attach');
-    add.disabled = !context.session;
-    add.title = context.session ? t('Ajouter au brouillon actif') : t('Ouvre une conversation pour y ajouter cette référence.');
-    const overlay = el('div', 'artifact-overlay');
     const maximize = iconButton('maximize', t('Plein écran'), () => void openViewer(item, maximize, 'card'), 'icon-button overlay-action');
-    overlay.append(maximize);
-    foot.append(source, actions); actions.append(add, pinToggle(item)); artifactActions(actions, item, 'card', transferStatus, errorLine);
-    card.append(open, overlay, meta, foot); grid!.append(card);
+    const actions = el('div', 'artifact-actions');
+    if (rowMode) {
+      card.classList.add('artifact-row');
+      const info = el('span', 'artifact-row-info'); info.append(title, meta);
+      if (item.spaceKind === 'unknown') info.append(el('span', 'artifact-row-space', spaceName(item)));
+      open.append(thumb, info);
+      actions.append(maximize); panelRowActions(actions, item);
+      card.append(open, actions);
+    } else {
+      open.append(thumb, title);
+      const foot = el('div', 'artifact-foot'), source = button(spaceName(item), () => setProject(item.projectId), 'artifact-project');
+      source.title = source.textContent ?? '';
+      const add = iconButton('plus', t('Ajouter {title} au message', { title: item.title }), () => void attach(item), 'icon-button quick-attach');
+      add.disabled = !context.session;
+      add.title = context.session ? t('Ajouter au brouillon actif') : t('Ouvre une conversation pour y ajouter cette référence.');
+      const overlay = el('div', 'artifact-overlay'); overlay.append(maximize);
+      foot.append(source, actions); actions.append(add, pinToggle(item)); artifactActions(actions, item, 'card', transferStatus, errorLine);
+      card.append(open, overlay, meta, foot);
+    }
+    grid!.append(card);
     if (settings.previews === 'visible' && (item.kind === 'page' || item.kind === 'image')) observer.observe(thumb);
   }
+  if ((result?.pages ?? 1) <= 1) return;
   const pagination = el('div', 'pagination');
   for (const [label, delta] of [['Page précédente', -1], ['Page suivante', 1]] as const) {
     const node = button(t(label), () => { page += delta; changeView(); window.scrollTo(0, 0); }, 'plain-button'); node.disabled = delta < 0 ? page <= 1 : page >= (result?.pages ?? 1); node.dataset.focus = 'page:' + (delta < 0 ? 'prev' : 'next'); pagination.append(node);
-    if (delta < 0) pagination.append(el('span', '', t('Page {page} / {pages} · {count} cartes', { page, pages: result?.pages ?? 1, count: items.length })));
+    if (delta < 0) pagination.append(el('span', '', t('Page {page} / {pages}', { page, pages: result?.pages ?? 1 })));
   }
   content.append(pagination);
+}
+function renderIndexState() {
+  const empty = el('div', 'empty'), error = indexReadError(), status = result?.status;
+  content.append(empty);
+  if (error) {
+    empty.append(el('h2', '', t('Lecture impossible')), el('p', 'error', t(error)));
+    mountButton(empty, { label: t('Réessayer'), size: 'sm', onClick: () => void refresh(true) });
+  } else if (loadedView !== viewEpoch || status?.running) {
+    const title = status?.running && status.total ? t('Lecture en cours… {done} sessions sur {total}', status) : t('Lecture en cours…');
+    empty.setAttribute('role', 'status');
+    empty.append(el('h2', '', title));
+    const progress = document.createElement('progress');
+    progress.setAttribute('aria-label', title);
+    if (status?.total) { progress.max = status.total; progress.value = status.done; }
+    empty.append(progress);
+  } else if (query || type !== 'all') {
+    empty.append(el('h2', '', t('Aucun artefact ne correspond')), el('p', '', t('Essaie un autre type ou mot-clé.')));
+    mountButton(empty, { label: t('Effacer les filtres'), size: 'sm', variant: 'outline', onClick: () => { resetFilters(); changeView(); } });
+  } else {
+    const label = scope === 'session' ? result?.incomplete ? 'Aucun artefact indexé dans cette session' : 'Aucun artefact dans cette session' : 'Pas encore d’artefact ici';
+    const space = scope === 'session' && Boolean(result?.context.spaceCount);
+    empty.append(el('h2', '', t(label)));
+    if (!space && (!result?.context.total || scope === 'all' && project === 'all')) return;
+    empty.append(el('p', '', t('Élargis la portée pour retrouver un autre livrable.')));
+    const action = space ? result?.context.space.kind === 'chats' ? 'Voir Chats' : 'Voir le projet' : result?.incomplete ? 'Voir les indexés · {count}' : 'Voir tout · {count}';
+    mountButton(empty, { label: t(action, { count: result?.context.total ?? 0 }), size: 'sm', variant: 'outline', onClick: () => setScope(space ? 'space' : 'all') });
+  }
 }
 async function bytes(resource: { key: string; mime: string; size: number }, current: () => boolean) {
   const chunks: Uint8Array[] = []; let offset = 0;
@@ -1199,6 +1279,9 @@ async function loadViewer(preferred?: Item, exact = false) {
     const next: Index = await request('/index?' + viewerParams());
     if (epoch !== viewerEpoch) return;
     viewerRows = next.artifacts ?? []; viewerPage = next.page; viewerPages = next.pages; viewerTotal = next.total;
+    const allScope = dialog.querySelector<HTMLElement>('[data-viewer-scope="all"]');
+    const allScopeLabel = t(next.incomplete ? 'Indexés' : 'Tout');
+    if (allScope) { allScope.textContent = allScopeLabel; allScope.setAttribute('aria-label', allScopeLabel); }
     // Reopening an annotation reference must land on the exact artifact the annotation belongs to.
     const resolved = preferred ? exact ? viewerRows.find(row => row.id === preferred.id) ?? preferred : viewerRows.find(row => resourceKey(row) === resourceKey(preferred)) ?? await latestVersion(preferred, epoch) : null;
     if (epoch !== viewerEpoch) return;
@@ -1243,8 +1326,8 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   focusAnnotationsButton = button(t('Annotations'), toggleFocusAnnotations, 'plain-button focus-annotations');
   focusAnnotationsButton.setAttribute('aria-pressed', 'false');
   focusLibraryButton = button('', () => switchViewerMode('library'), 'plain-button focus-library');
-  focusLibraryButton.append(icon('folder'), el('span', '', t('Bibliothèque')));
-  focusLibraryButton.title = t('Bibliothèque');
+  focusLibraryButton.append(icon('folder'), el('span', '', t('Parcourir les artefacts')));
+  focusLibraryButton.title = t('Parcourir les artefacts');
   focusBar.append(focusPrev, focusCounter, focusNext, focusRange, focusNote, focusAnnotationsButton, focusLibraryButton);
 
   viewerToolbar = el('div', 'viewer-toolbar');
@@ -1264,7 +1347,7 @@ async function openViewer(item: Item, trigger: HTMLElement | null, surface: 'car
   typeSlot.querySelector('button')?.setAttribute('aria-label', t('Filtrer par type'));
   const scopeGroup = el('div', 'scope-tabs viewer-scopes'); scopeGroup.setAttribute('role', 'group'); scopeGroup.setAttribute('aria-label', t('Portée du visualiseur'));
   const middle = result?.context.space?.kind === 'chats' ? 'Chats' : 'Projet';
-  for (const [id, label] of [['session', 'Session'], ['space', middle], ['all', 'Tout']] as const) {
+  for (const [id, label] of [['session', 'Session'], ['space', middle], ['all', allLabel()]] as const) {
     const node = button(t(label), () => { viewerState.scope = id; saveViewerState(); for (const sibling of scopeGroup.querySelectorAll<HTMLElement>('[data-viewer-scope]')) sibling.setAttribute('aria-pressed', String(sibling.dataset.viewerScope === id)); viewerPage = 1; void loadViewer(); }, 'scope-tab');
     node.dataset.viewerScope = id; node.setAttribute('aria-label', t(label)); node.setAttribute('aria-pressed', String(viewerState.scope === id)); scopeGroup.append(node);
   }
@@ -1302,20 +1385,51 @@ async function closeViewer() {
 }
 async function openDetail(item: Item) {
   detail = item; dialogHeader(item.title);
+  dialog.classList.add('artifact-detail');
+  const head = dialog.querySelector('.dialog-header')!;
+  const maximize = button('', () => void openViewer(item, maximize, 'detail'), 'action-button detail-max');
+  maximize.title = t('Plein écran');
+  maximize.append(icon('maximize'), el('span', '', t('Plein écran')));
+  head.insertBefore(maximize, head.lastElementChild);
   const body = el('div', 'dialog-body'), preview = el('div', 'expanded-preview'), details = el('aside', 'details'), list = el('dl');
   const dialogStatus = el('p', 'transfer-status'), dialogError = el('p', 'error');
   dialogStatus.setAttribute('role', 'status'); dialogStatus.setAttribute('aria-atomic', 'true');
   dialogError.setAttribute('role', 'alert'); dialogError.setAttribute('aria-atomic', 'true');
   for (const [label, value] of [['Espace', spaceName(item)], ['Session', item.sessionTitle], ['Création', new Date(item.createdAt).toLocaleString(locale)], ['Type', item.format], ['Origine', originLabel(item.origin)], ['Source', item.path ?? `Message ${item.messageId}`], ['Dossier', item.directory ?? t('Inconnu')]]) list.append(el('dt', '', t(label)), el('dd', '', value));
   const detailActions = el('div', 'detail-actions');
-  mountButton(detailActions, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
+  const add = mountButton(detailActions, { label: t('Ajouter au message'), size: 'sm', disabled: !context.session, onClick: () => void attach(item) });
   detailActions.append(pinToggle(item));
-  artifactActions(detailActions, item, 'detail', dialogStatus, dialogError);
-  details.append(list, detailActions, dialogStatus, dialogError, el('p', 'source-note', context.session ? t('Destination : {title}. Seule la référence sera ajoutée.', { title: context.session.title }) : t('Ouvre une conversation pour y ajouter cette référence.')), el('p', 'source-note', t('Aperçu depuis la source. Les anciennes demandes de réponse restent désactivées.')));
-  preview.append(el('p', 'source-note', t('Chargement…'))); body.append(preview, details); dialog.append(body); showDialog();
-  try { await display(preview, item, true); } catch (error) { if (preview.isConnected) preview.replaceChildren(el('p', 'unavailable', t(error instanceof Error ? error.message : 'Source indisponible.'))); }
+  const { copy, download } = artifactActions(detailActions, item, 'detail', dialogStatus, dialogError);
+  const provenance = document.createElement('details'); provenance.className = 'detail-provenance';
+  provenance.append(el('summary', '', t('Détails (7 champs)')), list,
+    el('p', 'source-note', context.session ? t('Destination : {title}. Seule la référence sera ajoutée.', { title: context.session.title }) : t('Ouvre une conversation pour y ajouter cette référence.')),
+    el('p', 'source-note', t('Aperçu depuis la source. Les anciennes demandes de réponse restent désactivées.')));
+  const meta = [item.sessionTitle, new Date(item.createdAt).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' }), originLabel(item.origin)].join(' · ');
+  details.append(detailActions, dialogStatus, dialogError, el('p', 'detail-summary', meta), provenance);
+  body.append(preview, details); dialog.append(body); showDialog();
+  const load = async () => {
+    copy.disabled = download.disabled = maximize.disabled = true;
+    preview.replaceChildren(el('p', 'source-note', t('Chargement…')));
+    try {
+      await display(preview, item, true);
+      if (preview.isConnected) copy.disabled = download.disabled = maximize.disabled = false;
+    } catch (error) {
+      if (!preview.isConnected) return;
+      const deleted = error instanceof GalleryRequestError && error.status === 404 && error.path.startsWith('/preview?');
+      add.update({ disabled: deleted || !context.session });
+      const state = el('div', 'preview-error');
+      const explanation = error instanceof Error ? error.message : t('Source indisponible.');
+      const summary = el('p', '', deleted ? t('La source a été supprimée ou déplacée.') : t('Aperçu non chargé.'));
+      summary.setAttribute('role', 'alert');
+      state.append(summary);
+      if (!deleted && explanation !== summary.textContent) state.append(el('p', 'notice', explanation));
+      mountButton(state, { label: t(deleted ? 'Retour à la liste' : 'Réessayer l’aperçu'), size: 'sm', onClick: deleted ? closeDialog : () => void load() });
+      preview.replaceChildren(state);
+    }
+  };
+  await load();
 }
-function spaceName(item: Item) { return item.spaceKind === 'unknown' ? t('Sources non classées') : item.projectName; }
+function spaceName(item: Item) { return item.spaceKind === 'unknown' ? t('Projet non identifié') : item.projectName; }
 const originLabels: Record<string, string> = { 'render.page': 'Page rendue' };
 function originLabel(origin: string) { return t(originLabels[origin] ?? origin); }
 function sourceUrl(item: Item) { const url = new URL('/', location.href); url.searchParams.set('session', item.sessionId); url.searchParams.set('message', item.messageId); return url.href; }

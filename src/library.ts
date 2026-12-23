@@ -75,15 +75,21 @@ export class Library {
   private job: Promise<void> | null = null;
   private api: ReadApi | null = null;
   private restored = false;
+  private incomplete = false;
   private resources = new Map<string, { bytes: Buffer; mime: string; expires: number }>();
   constructor(private connect = localReader, private readChats = readChatRoots) {}
   restore(value: unknown) {
     const saved = validateSnapshot(value);
     if (this.restored || this.job || this.classifying || this.sessions.size) return;
     this.sessions = new Map(saved.sessions.map(session => [session.id, session]));
+    this.incomplete = saved.incomplete === true;
     this.restored = true;
   }
-  snapshot() { return boundedSnapshot(this.sessions.values()); }
+  snapshot() {
+    const snapshot = boundedSnapshot(this.sessions.values());
+    if (this.incomplete) snapshot.incomplete = true;
+    return snapshot;
+  }
   async sync(projects: Project[], sessionId?: string, hostOrigin?: string) {
     this.restored = true;
     this.projects = projects;
@@ -117,17 +123,21 @@ export class Library {
       if (cursor) seen.add(cursor);
     } while (cursor);
     this.status.total = infos.length;
+    let trimmed = false;
     for (const info of infos) {
       try {
         const previous = this.sessions.get(info.id);
         if (!previous || previous.updated !== info.time?.updated) {
           this.sessions.set(info.id, await scanSession(info, api));
-          this.sessions = new Map(this.snapshot().sessions.map(session => [session.id, session]));
+          const snapshot = boundedSnapshot(this.sessions.values());
+          if (snapshot.incomplete) trimmed = this.incomplete = true;
+          this.sessions = new Map(snapshot.sessions.map(session => [session.id, session]));
         }
       } catch { this.status.failed++; }
       this.status.done++;
     }
     // Keep dead references recognisable; every preview checks its original message again.
+    if (!this.status.failed) this.incomplete = trimmed;
     this.status.refreshedAt = Date.now();
   }
   private space(directory: string | null, projectId?: string | null): Space {
@@ -166,7 +176,7 @@ export class Library {
     const artifacts = matches.slice((page - 1) * size, page * size), catalog = [...spaces.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
     const version = createHash('sha256').update(JSON.stringify([scope, project, sessionId, directory, query, kind, size, page, latest, total, artifacts, catalog, context])).digest('hex');
     const unchanged = params.get('version') === version;
-    return { version, unchanged, page, pages, total, context, status: this.status, warning: this.classificationWarning, ...(unchanged ? {} : { artifacts, spaces: catalog }) };
+    return { version, unchanged, page, pages, total, context, incomplete: this.incomplete, status: this.status, warning: this.classificationWarning, ...(unchanged ? {} : { artifacts, spaces: catalog }) };
   }
   private find(id: string) {
     for (const session of this.sessions.values()) { const artifact = session.artifacts.find(a => a.id === id); if (artifact) return artifact; }

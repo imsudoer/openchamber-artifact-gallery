@@ -237,7 +237,7 @@ try {
   await panel.getByRole('button', { name: 'Open Quarterly overview', exact: true }).click();
   await panel.frameLocator('.page-frame').getByRole('heading', { name: 'A quieter quarter' }).waitFor();
   await capture(page, 'preview');
-  await panel.locator('.detail-actions').getByRole('button', { name: 'Full screen', exact: true }).click();
+  await panel.locator('.dialog-header').getByRole('button', { name: 'Full screen', exact: true }).click();
   await panel.locator('.viewer-dialog.focus-mode').waitFor();
   await panel.frameLocator('.viewer-preview .page-frame').getByRole('heading', { name: 'A quieter quarter' }).waitFor();
   await capture(page, 'reader');
@@ -247,7 +247,12 @@ try {
   await panel.getByRole('button', { name: 'Gallery settings', exact: true }).click();
   await capture(page, 'settings');
   await panel.getByRole('button', { name: 'Close', exact: true }).click();
-  await panel.getByRole('button', { name: 'Add Release checklist to message', exact: true }).click();
+  const directAttach = panel.getByRole('button', { name: 'Add Release checklist to message', exact: true });
+  if (await directAttach.count()) await directAttach.click();
+  else {
+    await panel.getByRole('button', { name: 'More actions for Release checklist', exact: true }).click();
+    await panel.getByRole('menuitem', { name: 'Add to message', exact: true }).click();
+  }
   await openDemoSession(page);
   const referenceCount = () => {
     const buttons = document.querySelectorAll('button[aria-label="Release checklist Studio"]');
