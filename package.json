@@ -30,6 +30,15 @@
         "defaultExpanded": true
       },
       "page": true,
+      "actions": [
+        {
+          "id": "open-message-render",
+          "label": "Open render beside chat",
+          "icon": "layout-right",
+          "where": "message",
+          "roles": ["assistant"]
+        }
+      ],
       "capabilities": ["sessions"],
       "service": {
         "entry": "service/main.js",

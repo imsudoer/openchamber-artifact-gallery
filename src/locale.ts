@@ -8,6 +8,12 @@ export function setLocale(host: string, preference: Language) {
 // French keys preserve the local service's existing messages; source/user text is never translated.
 const english: Record<string, string> = {
   'Galerie': 'Gallery', 'Artefacts': 'Artifacts', 'Explorer': 'Explore', 'Espaces': 'Spaces',
+  'Aucun rendu dans ce message.': 'No render in this message.',
+  'Choisir un rendu': 'Choose a render',
+  'Afficher les rendus du message': 'Show renders from this message',
+  'Retour à la galerie': 'Back to gallery',
+  'Impossible de lire le rendu de ce message.': 'Could not load the render from this message.',
+  'Ce rendu n’est plus disponible.': 'This render is no longer available.',
   'Explorer les espaces': 'Explore spaces', 'Portée de la galerie': 'Gallery scope',
   'Explorer {name}': 'Explore {name}', 'Tout': 'All', 'Projet': 'Project',
   'Tous les projets': 'All projects', 'Chats et projets': 'Chats and projects',

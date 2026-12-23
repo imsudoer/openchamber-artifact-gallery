@@ -21,6 +21,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     if (req.method === 'GET' && url.pathname === '/health') return reply(res, 200, { ok: true });
     if (req.method === 'GET' && url.pathname === '/index') return reply(res, 200, library.index(url.searchParams));
+    if (req.method === 'GET' && url.pathname === '/message-renders') return reply(res, 200, await library.messageRenders(url.searchParams));
     if (req.method === 'GET' && url.pathname === '/project-icon') {
       const id = url.searchParams.get('id') ?? '', theme = url.searchParams.get('theme') ?? 'dark';
       if (!iconProjects.has(id) || !iconOrigin || url.searchParams.get('origin') !== iconOrigin) return reply(res, 200, null);

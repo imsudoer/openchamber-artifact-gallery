@@ -13,6 +13,8 @@ type Project = { id: string; name: string; directory: string };
 type Space = { id: string; name: string; kind: 'project' | 'chats' | 'unknown' };
 export type ReadApi = (path: string) => Promise<any>;
 export class GalleryError extends Error { constructor(public status: number, message: string) { super(message); } }
+export type MessageRender = { id: string; title: string };
+const messagePath = (sessionId: string, messageId: string) => `/api/session/${encodeURIComponent(sessionId)}/message/${encodeURIComponent(messageId)}`;
 
 const normalized = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '') || '/';
 const within = (directory: string | null, root: string) => Boolean(directory && !directory.split(/[\\/]/).some(p => p === '.' || p === '..') && (normalized(directory) === normalized(root) || normalized(directory).startsWith(normalized(root).replace(/\/$/, '') + '/')));
@@ -175,6 +177,24 @@ export class Library {
     if (!item) throw new GalleryError(404, 'Référence introuvable.');
     return item;
   }
+  async messageRenders(params: URLSearchParams) {
+    const sessionId = params.get('session') ?? '', messageId = params.get('message') ?? '', partId = params.get('part');
+    if (!/^ses_[\w-]{1,250}$/.test(sessionId) || !/^msg_[\w-]{1,250}$/.test(messageId) || partId !== null && (!partId || partId.length > 256)) throw new GalleryError(400, 'Requête invalide.');
+    const api = this.api ?? await this.connect();
+    const { data: message } = await api(messagePath(sessionId, messageId));
+    if (message?.id !== messageId || message.type !== 'assistant' || !Array.isArray(message.content)) throw new GalleryError(502, 'Réponse OpenCode invalide.');
+    const renders: MessageRender[] = [];
+    for (const [position, part] of message.content.entries()) {
+      const id = typeof part?.id === 'string' && part.id ? part.id : String(position);
+      if (partId !== null && partId !== id) continue;
+      const page = pageContent(part, true);
+      if (!page) continue;
+      if (partId !== null) return this.pagePreview(page, null);
+      renders.push({ id, title: page.title });
+    }
+    if (partId !== null) throw new GalleryError(404, 'Ce rendu n’est plus disponible.');
+    return renders;
+  }
   async preview(id: string) {
     const { fresh, part, response } = await this.fresh(id);
     if (fresh.attachment) {
@@ -184,22 +204,23 @@ export class Library {
       return { kind: fresh.kind, format: fresh.format, resource: this.rememberResource(Buffer.from(data, 'base64'), attachment.mime), missing: [] };
     }
     const page = pageContent(part);
-    if (page) {
-      const images = [], missing = [];
-      let budget = 25 * 1024 * 1024;
-      for (const source of imageSources(page.html)) {
-        const path = pathFromSource(source, fresh.directory);
-        if (!path) { missing.push(source); continue; }
-        try {
-          const image = await this.fileResource(path, Math.min(budget, 10 * 1024 * 1024));
-          budget -= image.size; images.push({ source, ...image });
-        } catch { missing.push(source); }
-      }
-      return { kind: 'page', html: page.html, answer: page.answer, images, missing };
-    }
+    if (page) return this.pagePreview(page, fresh.directory);
     if (!fresh.path) throw new GalleryError(404, 'Source indisponible.');
     const resource = await this.fileResource(fresh.path, fresh.kind === 'image' ? 10 * 1024 * 1024 : 20 * 1024 * 1024);
     return { kind: fresh.kind, format: fresh.format, resource, missing: [] };
+  }
+  private async pagePreview(page: NonNullable<ReturnType<typeof pageContent>>, directory: string | null) {
+    const images = [], missing = [];
+    let budget = 25 * 1024 * 1024;
+    for (const source of imageSources(page.html)) {
+      const path = pathFromSource(source, directory);
+      if (!path) { missing.push(source); continue; }
+      try {
+        const image = await this.fileResource(path, Math.min(budget, 10 * 1024 * 1024));
+        budget -= image.size; images.push({ source, ...image });
+      } catch { missing.push(source); }
+    }
+    return { kind: 'page' as const, html: page.html, answer: page.answer, images, missing };
   }
   async copy(id: string): Promise<CopyPayload> {
     const { fresh, part } = await this.fresh(id);
@@ -246,7 +267,7 @@ export class Library {
   }
   private async fresh(id: string) {
     const artifact = this.find(id), api = this.api ?? await this.connect();
-    const response = await api(`/api/session/${encodeURIComponent(artifact.sessionId)}/message/${encodeURIComponent(artifact.messageId)}`);
+    const response = await api(messagePath(artifact.sessionId, artifact.messageId));
     const fresh = extractArtifacts(response.data, artifact.sessionId, artifact.directory).find(a => a.id === id);
     if (!fresh) throw new GalleryError(404, 'Cet artefact n’est plus présent dans son message source.');
     return { fresh, part: response.data.content?.[fresh.position], response };

@@ -10,6 +10,16 @@ button,input{font:inherit}button{color:inherit;cursor:pointer}button:disabled{op
 .icon-button{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:var(--gallery-radius-sm);background:none;color:var(--oc-muted);width:1.75rem;height:1.75rem;padding:0;flex-shrink:0;transition:background-color .12s ease,color .12s ease,transform .1s ease}.icon-button:hover:not(:disabled){background:var(--oc-hover);color:var(--oc-fg)}.icon-button:disabled{background:var(--oc-elevated)}.gallery-icon{display:block;flex-shrink:0}
 h1,h2,p{margin:0}h1,h2{font-size:var(--text-ui-header);font-weight:500}h1{flex:1;font-size:var(--text-settings-page-title);font-weight:600}[hidden]{display:none!important}
 #app{min-width:0;padding:1.25rem 1.5rem 1rem}
+#app:has(>.message-render){padding:0}
+#app:has(>.message-render)>:not(.message-render){display:none}
+.message-render{display:flex;flex-direction:column;min-height:100dvh}
+.message-render-bar{display:flex;flex-wrap:wrap;gap:.25rem;padding:.25rem .75rem;border-bottom:1px solid var(--oc-border)}
+.message-render-bar button{white-space:normal}
+.message-render-body{display:flex;flex:1;flex-direction:column;gap:.625rem;padding:.875rem;min-width:0}
+.message-render-body>.page-frame{flex:1;height:auto;min-height:18rem}
+.message-render-body>h2:focus{outline:none}
+.message-render-choices{display:grid;gap:.375rem}
+.message-render-choices .oc-sdk-btn{justify-content:flex-start;white-space:normal;text-align:start;overflow-wrap:anywhere;min-height:2.5rem}
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;margin-bottom:1rem}.toolbar-actions{display:flex;align-items:center;gap:.375rem;flex-wrap:wrap}.toolbar-actions .oc-sdk-btn .gallery-icon{color:var(--oc-muted)}
 .plain-button{border:0;border-radius:var(--gallery-radius-sm);padding:.4375rem .5625rem;background:none;font-size:var(--text-ui-label);white-space:nowrap;transition:transform .1s ease}.plain-button:hover:not(:disabled){background:var(--oc-hover)}
 .action-button{display:inline-flex;align-items:center;gap:.375rem;border:0;border-radius:var(--gallery-radius-sm);padding:.4375rem .5625rem;background:none;color:var(--oc-fg);font-size:var(--text-ui-label);white-space:nowrap;transition:background-color .12s ease,transform .1s ease}.action-button:hover:not(:disabled){background:var(--oc-hover)}.action-button .gallery-icon{color:var(--oc-muted)}

@@ -18,6 +18,10 @@ test('the extension declares only sessions and its local service, and ships a va
   if (!parsed.ok) return;
   expect(parsed.manifest.contributes.capabilities).toEqual(['sessions']);
   expect(parsed.manifest.contributes.page).toBe(true);
+  expect(parsed.manifest.contributes.actions).toEqual([{
+    id: 'open-message-render', label: 'Open render beside chat', icon: 'layout-right',
+    where: 'message', roles: ['assistant'],
+  }]);
 });
 
 test('the extension registers a compact Work Status section that reuses the panel page', async () => {
@@ -42,6 +46,27 @@ test('saved answers stay attached, interrupted questions remain viewable', () =>
   const part = render(); part.state.metadata.openchamber.answer = { answered: true, data: { choice: 'a' } };
   expect(pageContent(part)?.answer).toEqual({ choice: 'a' });
   expect(pageContent(tool('openchamber_render', { html: '<p>Question</p>', awaitAnswer: true }, { status: 'error' }))?.html).toContain('Question');
+});
+
+test('message renders read only the source and only hydrate the selected HTML part', async () => {
+  const first = { ...render('<h1>First</h1>'), id: 'part_1' };
+  const second = { ...tool('openchamber_render', { action: JSON.stringify({ parameters: { html: '<p>Second body</p>', title: 'Second', awaitAnswer: true } }) }), id: 'part_2' };
+  second.state.metadata.openchamber.answer = { answered: true, data: { choice: 'yes' } };
+  const waiting = { ...tool('openchamber_render', { html: '<h1>Question</h1>', awaitAnswer: true }, { status: 'running' }), id: 'part_waiting' };
+  const block = tool('openchamber_render', { ui: 'root = Stack([])', html: '<h1>Ignored</h1>' });
+  let source = message([first, block, second, waiting]);
+  const calls: string[] = [];
+  const library = new Library(async () => async path => { calls.push(path); return { data: source }; });
+  const query = new URLSearchParams({ session: 'ses_1', message: 'msg_1' });
+  expect(await library.messageRenders(query)).toEqual([{ id: 'part_1', title: 'First' }, { id: 'part_2', title: 'Second' }, { id: 'part_waiting', title: 'Question' }]);
+  query.set('part', 'part_2');
+  expect(await library.messageRenders(query)).toEqual({ kind: 'page', html: '<p>Second body</p>', answer: { choice: 'yes' }, images: [], missing: [] });
+  source = message([]);
+  await expect(library.messageRenders(query)).rejects.toThrow('n’est plus disponible');
+  query.delete('part');
+  expect(await library.messageRenders(query)).toEqual([]);
+  expect(calls).toEqual(Array(4).fill('/api/session/ses_1/message/msg_1'));
+  expect(library.list()).toEqual([]);
 });
 
 test('attachments retain a source reference, never their encoded content', () => {
