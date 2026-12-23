@@ -1556,6 +1556,7 @@ try {
     assert.equal(darkPinned.metaSize, '12px');
     assert.notEqual(darkPinned.toggleRadius, '0px');
     assert(contrastRatio(darkPinned.toggleBg, darkPinned.toggleColor) >= 4.5);
+    await pins.emulateMedia({ reducedMotion: 'reduce' });
     await pins.evaluate(() => (window as any).ready(true));
     await pinFrame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(250, 250, 250)');
     const lightPinned = await pinnedStyles();
