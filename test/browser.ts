@@ -1897,7 +1897,8 @@ try {
       assert(image.pad > 0 && image.inside && image.overflow, `${name}: image inset/contain`);
       await closeViewer();
       const thumb = await paddingOf('.thumbnail');
-      assert(thumb.top > 0 && thumb.top <= 10 && thumb.overflow, `${name}: thumbnail inset`);
+      assert(thumb.top > 0 && thumb.top <= 10, `${name}: thumbnail inset (${thumb.top}px)`);
+      assert.equal(await padGuest.locator('.thumbnail').first().evaluate(node => getComputedStyle(node).overflowX), 'hidden', `${name}: thumbnail clips its scaled frame`);
       sizes[name] = { thumb: thumb.top, reader: readerPad.top };
     }
     assert(sizes.portrait.reader < sizes.desktop.reader, 'portrait reader inset must be smaller than desktop');
