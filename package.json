@@ -1,6 +1,6 @@
 {
   "name": "openchamber-artifact-gallery",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
   "openchamber": {
     "apiVersion": 1,
     "engines": {
-      "openchamber": ">=2.5.2"
+      "openchamber": ">=2.7.0"
     },
     "contributes": {
       "panel": {
@@ -27,16 +27,17 @@
       "service": {
         "entry": "service/main.js",
         "runtime": "host",
+        "provides": ["opencode"],
         "permissions": {}
       }
     }
   },
   "devDependencies": {
-    "@openchamber/sdk": "2.5.2",
+    "@openchamber/sdk": "2.7.0",
     "@opencode/client": "2.2.0",
     "vitepress": "1.6.4"
   },
   "patchedDependencies": {
-    "@openchamber/sdk@2.5.2": "patches/@openchamber%2Fsdk@2.5.2.patch"
+    "@openchamber/sdk@2.7.0": "patches/@openchamber%2Fsdk@2.7.0.patch"
   }
 }

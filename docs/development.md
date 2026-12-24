@@ -66,7 +66,7 @@ and artifacts. It never connects to the user's real host or real backend. Inspec
 captures before publishing; never publish personal data. See [Compatibility](compatibility.md)
 for candidate versions, isolated installation and the official service smoke test.
 
-The pinned SDK 2.5.2 patch in `patches/` ignores input/textarea scroll events when
+The pinned SDK 2.7.0 patch in `patches/` ignores input/textarea scroll events when
 dismissing popups. Without it, a long search losing focus can close a newly opened
 filter. The browser suite covers this regression. Remove the patch once the SDK
 fixes that behavior upstream.
@@ -74,7 +74,7 @@ fixes that behavior upstream.
 ## Package and check
 
 ```sh
-bun run package /absolute/path/to/new/openchamber-artifact-gallery-0.3.0
+bun run package /absolute/path/to/new/openchamber-artifact-gallery-0.4.0
 bun test/package.ts /absolute/path/to/new/openchamber-artifact-gallery-0.3.0
 ```
 

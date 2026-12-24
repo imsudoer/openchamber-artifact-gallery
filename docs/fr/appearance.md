@@ -8,7 +8,7 @@ Les tailles de texte reprennent les tailles sémantiques par défaut d’OpenCha
 
 ![Galerie dans le thème clair OpenChamber](../assets/host-light.png)
 
-::: info Limites du SDK 2.5.2
+::: info Limites du SDK 2.7.0
 L’échelle d’interface et l’espacement personnalisés **ne sont pas transmis aux
 extensions**. Un changement de police ou de rayon seul peut nécessiter de rouvrir
 la galerie. Les polices web non embarquées peuvent utiliser une police de repli.

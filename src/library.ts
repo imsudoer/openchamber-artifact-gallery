@@ -2,7 +2,7 @@ import { Service } from '@opencode/client/service';
 import { open } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { extractArtifacts, pageContent, previousDirectory, imageSources, pathFromSource, type Artifact } from './artifacts';
+import { extractArtifacts, pageContent, previousDirectory, imageSources, pageSvgs, pathFromSource, type Artifact } from './artifacts';
 import { boundedSnapshot, validateSnapshot, type CachedSession } from './cache';
 
 type Session = CachedSession;
@@ -30,6 +30,19 @@ export async function readChatRoots(origin: string): Promise<string[]> {
 }
 
 export async function localReader(): Promise<ReadApi> {
+  const hostUrl = process.env.OPENCHAMBER_OPENCODE_URL;
+  const serviceToken = process.env.OPENCHAMBER_SERVICE_TOKEN;
+  if (hostUrl) {
+    const url = new URL(hostUrl);
+    if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.username || url.password || !serviceToken) {
+      throw new GalleryError(503, 'Cette galerie utilise uniquement le service local OpenCode.');
+    }
+    return async (path) => {
+      const response = await fetch(new URL(path, url), { headers: { authorization: `Bearer ${serviceToken}` }, signal: AbortSignal.timeout(20_000), redirect: 'error' });
+      if (!response.ok) throw new GalleryError(response.status, response.status === 404 ? 'La source a été supprimée ou déplacée.' : `Lecture OpenCode refusée (${response.status}).`);
+      return response.json();
+    };
+  }
   const endpoint = await Service.discover();
   if (!endpoint) throw new GalleryError(503, 'Le service local OpenCode est indisponible. Ouvre OpenCode puis réessaie.');
   const url = new URL(endpoint.url);
@@ -176,13 +189,18 @@ export class Library {
     const response = await api(`/api/session/${encodeURIComponent(artifact.sessionId)}/message/${encodeURIComponent(artifact.messageId)}`);
     const fresh = extractArtifacts(response.data, artifact.sessionId, artifact.directory).find(a => a.id === id);
     if (!fresh) throw new GalleryError(404, 'Cet artefact n’est plus présent dans son message source.');
+    const part = response.data.content[fresh.position], page = pageContent(part);
     if (fresh.attachment) {
       const attachment = response.data.files[fresh.position];
       const data = attachment.data.replace(/^data:[^,]*,/, '');
       if (data.length > 28 * 1024 * 1024) throw new GalleryError(413, 'Pièce jointe trop volumineuse pour cet aperçu.');
       return { kind: fresh.kind, format: fresh.format, resource: this.rememberResource(Buffer.from(data, 'base64'), attachment.mime), missing: [] };
     }
-    const part = response.data.content[fresh.position], page = pageContent(part);
+    if (fresh.inlineSvg !== undefined) {
+      const svg = page ? pageSvgs(page.html)[fresh.inlineSvg] : undefined;
+      if (!svg) throw new GalleryError(404, 'Cet artefact n’est plus présent dans son message source.');
+      return { kind: 'image', format: 'SVG', resource: this.rememberResource(Buffer.from(svg), 'image/svg+xml'), missing: [] };
+    }
     if (page) {
       const images = [], missing = [];
       let budget = 25 * 1024 * 1024;

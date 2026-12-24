@@ -2,8 +2,9 @@
 
 ## Install from GitHub
 
-Use **local OpenChamber 2.5.2 or newer**, with its OpenCode service running. The
-extension was verified against OpenChamber 2.5.2 and OpenCode client 2.2.0.
+Use **local OpenChamber 2.7.0 or newer**, with OpenCode access approved for the
+extension. Tested on Windows 11 with OpenChamber 2.11.2, OpenCode 2.5.1 and
+client 2.2.0.
 
 1. Open **Settings → Extensions → Add extension** in OpenChamber.
 2. Paste the repository URL into the URL input:
@@ -12,8 +13,8 @@ extension was verified against OpenChamber 2.5.2 and OpenCode client 2.2.0.
    https://github.com/sofianbll/openchamber-artifact-gallery
    ```
 
-3. Review the **sessions** and **local service** capabilities, then install and
-   enable **Artifact Gallery**.
+3. Review the **sessions**, **local service** and **OpenCode reads** capabilities,
+   then install and enable **Artifact Gallery**.
 4. Open its icon in the **upper-left sidebar row, before search**. If that row is
    crowded, look under **Extension pages**. You can also open it as a side panel.
 
@@ -34,7 +35,7 @@ The plain URL follows the repository's default branch.
 To install a fixed release, append its tag:
 
 ```text
-https://github.com/sofianbll/openchamber-artifact-gallery#v0.3.0
+https://github.com/sofianbll/openchamber-artifact-gallery#v0.4.0
 ```
 
 A pinned tag stays on that release. If returning to an older version, disable and

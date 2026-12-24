@@ -40,8 +40,9 @@ There is no extra publishing step, model call or automatic context injection.
 
 ## Install from GitHub
 
-Requires a **local OpenChamber 2.5.2+** instance and a running OpenCode service
-compatible with client **2.2.0**. Tested on macOS with OpenChamber 2.5.2.
+Requires a **local OpenChamber 2.7.0+** instance and OpenCode access through its
+local proxy (compatible with client **2.2.0**). Tested on Windows 11 with
+OpenChamber 2.11.2 and OpenCode 2.5.1.
 
 1. Open **OpenChamber → Settings → Extensions → Add extension**.
 2. Paste this repository URL:
@@ -50,15 +51,15 @@ compatible with client **2.2.0**. Tested on macOS with OpenChamber 2.5.2.
    https://github.com/sofianbll/openchamber-artifact-gallery
    ```
 
-3. Review the **sessions** and **local service** capabilities, then install and
-   enable **Artifact Gallery**.
+3. Review the **sessions**, **local service** and **OpenCode reads** capabilities,
+   then install and enable **Artifact Gallery**.
 
 Open the gallery from the **upper-left sidebar row, before search**. On narrow
 sidebars, look under **Extension pages**. It is also available as a side panel.
 
 **No Bun, npm install or build is needed.** OpenChamber clones the repository with
 Git and supplies the Node runtime; both compiled entries ship in the repository.
-Use the native extension update controls to follow new versions. Append `#v0.3.0`
+Use the native extension update controls to follow new versions. Append `#v0.4.0`
 to install that fixed tag instead.
 
 [Full installation and update guide](docs/installation.md). A prebuilt `.tar.gz`
@@ -88,7 +89,7 @@ Switch themes or choose your language and preview preferences:
 [French interface](docs/assets/host-french.png) ·
 [Narrow window](docs/assets/host-narrow.png)
 
-The extension follows theme updates received from the host. **SDK 2.5.2 does not
+The extension follows theme updates received from the host. **SDK 2.7.0 does not
 send custom interface scale or padding**; those settings are not synchronized.
 Nonbundled web fonts can fall back to an installed font. Font/radius-only host
 changes may require reopening the gallery before the host sends updated tokens.
@@ -111,13 +112,13 @@ bun install --frozen-lockfile --ignore-scripts
 bun test src/
 bun run build
 bun run docs:build
-bun run package /absolute/path/to/new/openchamber-artifact-gallery-0.3.0
+bun run package /absolute/path/to/new/openchamber-artifact-gallery-0.4.0
 ```
 
 Install the built checkout by folder, or use the generated archive. Rebuild after
 editing source, and commit both generated entries with the source change. For service
-changes, disable and re-enable **Artifact Gallery**; there is
-no need to restart the shared OpenCode service.
+changes, disable and re-enable **Artifact Gallery**; it reconnects to OpenChamber's
+local OpenCode proxy without touching the shared OpenCode service.
 
 [Development and browser checks](docs/development.md) ·
 [Architecture, limitations and measurements](docs/reference.md) ·

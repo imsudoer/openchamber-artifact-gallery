@@ -1,18 +1,18 @@
 # Compatibility and maintenance
 
-The minimum declared host is **OpenChamber 2.5.2**. The extension currently bundles
-**SDK 2.5.2**, **OpenCode client 2.2.0** and renderer sources from **OpenChamber v2.5.2**.
+The minimum declared host is **OpenChamber 2.7.0**. The extension currently bundles
+**SDK 2.7.0**, **OpenCode client 2.2.0** and renderer sources from **OpenChamber v2.5.2**.
 These are separate dependencies: testing a newer host does not upgrade any of them.
 `apiVersion: 1` identifies the extension protocol; it is not a host release number.
 The host's `engines.openchamber` field is a minimum, not a promise that every future
-version works. See the [official SDK contract](https://github.com/openchamber/openchamber/blob/v2.5.2/packages/sdk/README.md).
+version works. See the [official SDK contract](https://github.com/openchamber/openchamber/blob/v2.7.0/packages/sdk/README.md).
 
 ## Automated checks
 
 The [Compatibility workflow](https://github.com/sofianbll/openchamber-artifact-gallery/actions/workflows/compatibility.yml)
 runs on pushes and pull requests, daily at 07:23 UTC, and manually:
 
-- **Baseline:** fixed `@openchamber/web@2.5.2`.
+- **Baseline:** fixed `@openchamber/web@2.7.0`.
 - **Candidate:** npm's `latest` stable tag, or an exact version entered through
   **Actions → Compatibility → Run workflow → version**.
 

@@ -73,6 +73,7 @@ const english: Record<string, string> = {
   'Fichier trop volumineux pour cet aperçu.': 'File too large for this preview.', 'Fichier source introuvable.': 'Source file not found.',
   'Lecture du fichier source refusée.': 'Source file read denied.', 'Aperçu expiré : ouvre-le à nouveau.': 'Preview expired: reopen it.', 'Position invalide.': 'Invalid position.',
   'Pièce jointe': 'Attachment', 'Capture navigateur': 'Browser capture', 'Fichier présenté': 'Presented file', 'Lien du message': 'Message link',
+  'Image générée': 'Generated image', 'Image de la page': 'Page image', 'SVG intégré': 'Inline SVG',
 };
 export function t(message: string, values: Record<string, string | number> = {}) {
   const text = locale === 'fr' ? message : english[message] ?? message.replace(/^Lecture OpenCode refusée \((\d+)\)\.$/, 'OpenCode read denied ($1).');

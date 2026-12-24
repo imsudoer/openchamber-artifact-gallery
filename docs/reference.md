@@ -88,8 +88,11 @@ uses its fixed manifest label **Artifact Gallery**.
 - All session/message pages are traversed, including history before folder moves.
   Unchanged sessions skip message reads. Failed reads preserve existing references.
 - Recognized sources: `render.page`, interrupted answer pages, browser captures,
-  `file.open`, assistant Markdown links to local deliverables, image/PDF attachments.
-  Code patches and incidental tool logs are excluded. This is not a filesystem crawl.
+  `file.open`, generated images from `openchamber_image`, local images embedded in
+  rendered pages, inline SVGs from rendered pages, assistant Markdown links to local
+  deliverables and image/PDF attachments. Code patches and incidental tool logs are
+  excluded. Inline SVGs preview as standalone SVG documents; cache version 2
+  rebuilds snapshots from older extension versions.
 - The metadata index stores IDs, titles, paths, dates and provenance, never HTML or
   attachment bytes. The runtime index is memory-only, bounded to 400 KiB of
   serialized metadata; oldest updated sessions are evicted and oversized sessions
@@ -110,8 +113,10 @@ uses its fixed manifest label **Artifact Gallery**.
   Hidden-document, offscreen and modal-background thumbnails unload.
 - Pagination replaces cards. The index endpoint returns a page of metadata, and a
   version token omits unchanged rows. These are loading bounds, not total RAM caps.
-- The service uses authenticated loopback requests and `Service.discover()`. It
-  never starts/reloads OpenCode or calls a model. OpenChamber owns its lifecycle.
+- The service uses authenticated loopback requests. When run by OpenChamber it
+  reads through the host's `OPENCHAMBER_OPENCODE_URL` proxy with the service
+  bearer token, falling back to `Service.discover()` on older hosts. It never
+  starts/reloads OpenCode or calls a model. OpenChamber owns its lifecycle.
 
 HTML previews use the native renderer in an opaque, network-blocked iframe. Saved
 answers remain readable; old requests cannot be submitted. Inline local images

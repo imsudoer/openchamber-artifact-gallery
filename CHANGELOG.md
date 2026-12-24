@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 — 2026-12-24
+
+- Read OpenCode through OpenChamber's authenticated local proxy
+  (`OPENCHAMBER_OPENCODE_URL` and the service bearer) when the host provides it,
+  declaring `provides: ["opencode"]`; `Service.discover()` remains as fallback.
+- Raise the minimum host to OpenChamber 2.7.0 and update the pinned SDK and popup
+  patch to 2.7.0.
+- Index generated images from `openchamber_image`, local images embedded in
+  `render.page` pages and inline SVGs from rendered pages. Inline SVGs open as
+  standalone SVG previews.
+- Bump the cached snapshot version to 2 rebuilds old indexes with the new sources.
+- Add tests for the OpenCode proxy branch, generated/page images, inline SVGs and
+  cache validation.
+
 ## 0.3.0 — 2026-10-28
 
 - Persist bounded gallery index snapshots with native OpenChamber storage and a

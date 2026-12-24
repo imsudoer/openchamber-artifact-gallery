@@ -8,7 +8,7 @@ import { chunksFor, type Snapshot } from './cache';
 test('compiled Node service restores chunked metadata under a shared lease without touching the legacy file', async () => {
   const home = await mkdtemp(join(tmpdir(), 'gallery-storage-'));
   const legacy = join(home, 'data/agent-os/gallery/index-v1.json');
-  const snapshot: Snapshot = { version: 1, sessions: Array.from({ length: 70 }, (_, i) => ({ id: `ses_${i}`, title: 'é😀'.repeat(400), directory: '/project', projectId: null, updated: 70 - i, artifacts: [] })) };
+  const snapshot: Snapshot = { version: 2, sessions: Array.from({ length: 70 }, (_, i) => ({ id: `ses_${i}`, title: 'é😀'.repeat(400), directory: '/project', projectId: null, updated: 70 - i, artifacts: [] })) };
   await mkdir(join(legacy, '..'), { recursive: true });
   const original = JSON.stringify(snapshot); await writeFile(legacy, original);
   const socket = createServer(); await new Promise<void>(resolve => socket.listen(0, '127.0.0.1', resolve));

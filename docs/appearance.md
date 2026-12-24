@@ -8,7 +8,7 @@ uses OpenChamber's default semantic text sizes.
 
 ![The gallery in the real OpenChamber light theme](assets/host-light.png)
 
-::: info SDK 2.5.2 limits
+::: info SDK 2.7.0 limits
 Custom interface scale and padding are **not transmitted to extensions**. Font- or
 radius-only changes may need the gallery to be reopened before the host sends new
 values. Nonbundled web fonts can fall back to installed fonts. Complete appearance

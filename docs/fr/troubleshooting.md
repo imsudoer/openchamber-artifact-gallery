@@ -8,8 +8,9 @@ modifié, lance `bun run build` avant d’enregistrer le dossier.
 
 ## Icône absente
 
-Vérifie qu’**Artifact Gallery** est active dans Réglages → Extensions et
-qu’OpenChamber est au moins en 2.5.2. Regarde avant la recherche en haut à gauche,
+Vérifie qu’**Artifact Gallery** est active dans Réglages → Extensions,
+qu’OpenChamber est au moins en 2.7.0 et que **lectures OpenCode** est autorisé
+pour artifact-gallery. Regarde avant la recherche en haut à gauche,
 ou sous **Pages d’extensions** si la rangée manque de place.
 
 ## Galerie vide
@@ -38,7 +39,7 @@ avant d’ajouter la référence.
 ## Apparence non synchronisée
 
 Rouvre la galerie après un changement de police ou de rayon. Échelle et espacement
-ne font pas partie du contrat SDK 2.5.2. [Détails](appearance.md).
+ne font pas partie du contrat SDK 2.7.0. [Détails](appearance.md).
 
 ## Reconstruire l’index
 

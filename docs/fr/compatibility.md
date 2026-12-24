@@ -1,12 +1,12 @@
 # Compatibilité et maintenance
 
-Le minimum déclaré est **OpenChamber 2.5.2**. La galerie embarque le **SDK 2.5.2**,
+Le minimum déclaré est **OpenChamber 2.7.0**. La galerie embarque le **SDK 2.7.0**,
 le **client OpenCode 2.2.0** et un moteur de rendu issu d’**OpenChamber v2.5.2**.
 Tester un nouvel hôte ne met pas ces dépendances à jour. Une version future non
 testée n’est pas garantie compatible.
 
 Le [workflow Compatibility](https://github.com/sofianbll/openchamber-artifact-gallery/actions/workflows/compatibility.yml)
-compare la version de référence 2.5.2 à la dernière stable publiée sur npm, à chaque
+compare la version de référence 2.7.0 à la dernière stable publiée sur npm, à chaque
 push/PR et chaque jour à 07:23 UTC. Son lancement manuel permet de choisir une version
 précise. La version résolue apparaît dans le résumé ; les captures fictives sont
 conservées 14 jours comme artefacts du run.

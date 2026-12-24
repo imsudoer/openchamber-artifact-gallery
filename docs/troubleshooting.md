@@ -10,7 +10,8 @@ For a modified checkout, run `bun run build` before registering its folder.
 
 Check that **Artifact Gallery** is enabled in Settings → Extensions. Look in the
 upper-left row before search, or under **Extension pages** when the row is crowded.
-Confirm that OpenChamber is at least 2.5.2.
+Confirm that OpenChamber is at least 2.7.0 and that **OpenCode reads** is granted
+for artifact-gallery.
 
 ## The gallery is empty
 
@@ -38,7 +39,7 @@ Switch the active conversation before adding the reference.
 ## A font, radius or spacing setting did not update
 
 Reopen the gallery after font/radius changes. Interface scale and padding are not
-part of SDK 2.5.2's guest theme contract. [Appearance details](appearance.md).
+part of SDK 2.7.0's guest theme contract. [Appearance details](appearance.md).
 
 ## Rebuild the derived index
 

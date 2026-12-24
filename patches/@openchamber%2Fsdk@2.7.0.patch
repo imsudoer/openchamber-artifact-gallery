@@ -1,5 +1,5 @@
 diff --git a/dist/ui/popup.js b/dist/ui/popup.js
-index e24c51bc2294e2713d2ce493f3b2da41e16b9e43..290fe34abf8ab258da7161643850a596a142cb3a 100644
+index e24c51b..290fe34 100644
 --- a/dist/ui/popup.js
 +++ b/dist/ui/popup.js
 @@ -27,6 +27,8 @@ export const openPopup = (host, trigger, popup, close) => {
