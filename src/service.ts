@@ -41,7 +41,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/cache') {
       if (library.status.running) return reply(res, 202, { running: true });
       await library.settled();
-      return reply(res, 200, { running: false, collected: library.status.refreshedAt > 0 && !library.status.error && !library.status.failed, snapshot: library.snapshot() });
+      return reply(res, 200, { running: false, collected: library.status.refreshedAt > 0 && !library.status.error, snapshot: library.snapshot() });
     }
     if (req.method === 'POST' && url.pathname === '/cache') {
       const chunks = []; let size = 0;

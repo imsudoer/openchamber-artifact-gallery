@@ -72,6 +72,26 @@ test('agent-sent images, render page images and inline SVGs enter the gallery', 
   expect(rows[4].path?.replace(/\\/g, '/')).toMatch(/\/project\/out\/gen\.png$/);
 });
 
+test('attachment previews do not require message content arrays', async () => {
+  const userMessage = { id: 'msg_file', type: 'user', time: { created: 2 }, files: [{ data: 'aGVsbG8=', mime: 'image/png', name: 'capture.png' }] };
+  const session = { id: 'ses_1', title: 'Attachments', location: { directory: '/project' }, time: { updated: 2 } };
+  const api = async (path: string) => {
+    const pathname = new URL(path, 'http://local').pathname;
+    if (pathname === '/api/session') return { data: [session], cursor: {} };
+    if (pathname === '/api/session/ses_1/message') return { data: [userMessage], cursor: {} };
+    if (pathname === '/api/session/ses_1/message/msg_file') return { data: userMessage };
+    if (pathname === '/api/project') return [];
+    throw Error('Unexpected ' + path);
+  };
+  const library = new Library(async () => api);
+  await library.sync([]); await library.settled();
+  const artifact = library.list()[0];
+  expect(artifact.attachment).toBe(true);
+  const preview = await library.preview(artifact.id) as any;
+  expect(preview.resource.mime).toBe('image/png');
+  expect(Buffer.from(library.resource(preview.resource.key, 0).data, 'base64').toString()).toBe('hello');
+});
+
 test('inline SVG artifacts preview as standalone SVG markup', async () => {
   const source = agentVisualMessage(), svg = extractArtifacts(source, 'ses_1', '/project').find(a => a.inlineSvg === 0)!;
   const session = { id: 'ses_1', title: 'Visuals', location: { directory: '/project' }, time: { updated: 1 } };

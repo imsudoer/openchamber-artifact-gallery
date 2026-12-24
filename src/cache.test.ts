@@ -23,6 +23,11 @@ function storage() {
   };
 }
 
+test('old snapshot versions are skipped without treating the cache as broken', () => {
+  expect(() => validateSnapshot({ version: 1, sessions: [] })).toThrow('Unsupported cache version');
+  expect(() => validateSnapshot(null)).toThrow('Invalid cache');
+});
+
 test('UTF-8 chunks stay below the value limit and round-trip escaped Unicode metadata', async () => {
   const snapshot = boundedSnapshot([session(1, 120)]), chunks = chunksFor(snapshot);
   expect(chunks.length).toBeGreaterThan(1);

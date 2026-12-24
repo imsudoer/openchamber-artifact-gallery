@@ -356,7 +356,7 @@ host.onReady(ready => {
       });
       cacheRestored = true;
     }
-    catch { cacheFailed(); }
+    catch (error) { if (!(error instanceof Error && error.message === 'Unsupported cache version')) cacheFailed(); }
     cacheReady = true;
     await refresh(true); void persistWhenSettled(); await openPendingItem(); if (storageError) report(Error('Préférences indisponibles ; réglages par défaut utilisés.'));
   })();

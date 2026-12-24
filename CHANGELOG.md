@@ -11,6 +11,8 @@
   `render.page` pages and inline SVGs from rendered pages. Inline SVGs open as
   standalone SVG previews.
 - Bump the cached snapshot version to 2 rebuilds old indexes with the new sources.
+- Keep persisted caches usable after an individual session read fails, and treat
+  an older snapshot version as a normal rebuild instead of a storage error.
 - Add tests for the OpenCode proxy branch, generated/page images, inline SVGs and
   cache validation.
 

@@ -189,13 +189,13 @@ export class Library {
     const response = await api(`/api/session/${encodeURIComponent(artifact.sessionId)}/message/${encodeURIComponent(artifact.messageId)}`);
     const fresh = extractArtifacts(response.data, artifact.sessionId, artifact.directory).find(a => a.id === id);
     if (!fresh) throw new GalleryError(404, 'Cet artefact n’est plus présent dans son message source.');
-    const part = response.data.content[fresh.position], page = pageContent(part);
     if (fresh.attachment) {
       const attachment = response.data.files[fresh.position];
       const data = attachment.data.replace(/^data:[^,]*,/, '');
       if (data.length > 28 * 1024 * 1024) throw new GalleryError(413, 'Pièce jointe trop volumineuse pour cet aperçu.');
       return { kind: fresh.kind, format: fresh.format, resource: this.rememberResource(Buffer.from(data, 'base64'), attachment.mime), missing: [] };
     }
+    const part = response.data.content[fresh.position], page = pageContent(part);
     if (fresh.inlineSvg !== undefined) {
       const svg = page ? pageSvgs(page.html)[fresh.inlineSvg] : undefined;
       if (!svg) throw new GalleryError(404, 'Cet artefact n’est plus présent dans son message source.');

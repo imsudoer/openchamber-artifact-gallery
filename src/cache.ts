@@ -12,7 +12,9 @@ const nullable = (v: unknown) => v === null || text(v);
 const timestamp = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 8.64e15;
 
 export function validateSnapshot(value: any): Snapshot {
-  if (!value || value.version !== 2 || !Array.isArray(value.sessions) || jsonBytes(value) > CACHE_BYTES) throw Error('Invalid cache');
+  if (!value || typeof value !== 'object') throw Error('Invalid cache');
+  if (value.version !== 2) throw Error('Unsupported cache version');
+  if (!Array.isArray(value.sessions) || jsonBytes(value) > CACHE_BYTES) throw Error('Invalid cache');
   const ids = new Set<string>();
   for (const s of value.sessions) {
     if (!s || !text(s.id) || !/^ses_[\w-]+$/.test(s.id) || ids.has(s.id) || !text(s.title) || !nullable(s.directory) || !nullable(s.projectId) || !timestamp(s.updated) || !Array.isArray(s.artifacts)) throw Error('Invalid cached session');
